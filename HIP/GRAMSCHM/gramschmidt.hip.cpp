@@ -29,9 +29,9 @@
 
 #define GPU_DEVICE 0
 
+#ifndef NO_CPU_REF
 #define RUN_ON_CPU
-
-
+#endif
 void gramschmidt(int ni, int nj, DATA_TYPE POLYBENCH_2D(A,NI,NJ,ni,nj), DATA_TYPE POLYBENCH_2D(R,NJ,NJ,nj,nj), DATA_TYPE POLYBENCH_2D(Q,NI,NJ,ni,nj))
 {
 	int i,j,k;
@@ -217,16 +217,19 @@ void gramschmidtCuda(int ni, int nj, DATA_TYPE POLYBENCH_2D(A,NI,NJ,ni,nj), DATA
 static
 void print_array(int ni, int nj, DATA_TYPE POLYBENCH_2D(A,NI,NJ,ni,nj))
 {
+  DATA_TYPE __pb_checksum = 0;
   int i, j;
 
   for (i = 0; i < ni; i++)
     for (j = 0; j < nj; j++) {
-	fprintf (stderr, DATA_PRINTF_MODIFIER, A[i][j]);
-	if (i % 20 == 0) fprintf (stderr, "\n");
+	__pb_checksum += A[i][j];
     }
 
   fprintf (stderr, "\n");
+  fprintf (stderr, DATA_PRINTF_MODIFIER, __pb_checksum);
+  fprintf (stderr, "\n");
 }
+
 
 
 int main(int argc, char *argv[])

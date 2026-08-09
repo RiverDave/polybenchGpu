@@ -31,9 +31,9 @@
 #define M_PI 3.14159
 #endif
 
+#ifndef NO_CPU_REF
 #define RUN_ON_CPU
-
-
+#endif
 void init_array(int nx, int ny, DATA_TYPE POLYBENCH_2D(A,NX,NY,nx,ny), DATA_TYPE POLYBENCH_1D(p,NY,ny), DATA_TYPE POLYBENCH_1D(r,NX,nx))
 {
 	int i, j;
@@ -158,18 +158,20 @@ void print_array(int nx, int ny,
 		 DATA_TYPE POLYBENCH_1D(q,NX,nx))
 
 {
+  DATA_TYPE __pb_checksum = 0;
   int i;
 
   for (i = 0; i < ny; i++) {
-    fprintf (stderr, DATA_PRINTF_MODIFIER, s[i]);
-    if (i % 20 == 0) fprintf (stderr, "\n");
+    __pb_checksum += s[i];
   }
   for (i = 0; i < nx; i++) {
-    fprintf (stderr, DATA_PRINTF_MODIFIER, q[i]);
-    if (i % 20 == 0) fprintf (stderr, "\n");
+    __pb_checksum += q[i];
   }
   fprintf (stderr, "\n");
+  fprintf (stderr, DATA_PRINTF_MODIFIER, __pb_checksum);
+  fprintf (stderr, "\n");
 }
+
 
 
 void bicgCuda(int nx, int ny, DATA_TYPE POLYBENCH_2D(A,NX,NY,nx,ny), DATA_TYPE POLYBENCH_1D(r,NX,nx), DATA_TYPE POLYBENCH_1D(s,NY,ny), 

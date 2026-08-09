@@ -27,9 +27,9 @@
 
 #define GPU_DEVICE 0
 
+#ifndef NO_CPU_REF
 #define RUN_ON_CPU
-
-
+#endif
 void init_array(int n, DATA_TYPE POLYBENCH_2D(A, N, N, n, n), DATA_TYPE POLYBENCH_1D(x1, N, n), DATA_TYPE POLYBENCH_1D(x2, N, n), DATA_TYPE POLYBENCH_1D(y1, N, n), DATA_TYPE POLYBENCH_1D(y2, N, n))
 {
 	int i, j;
@@ -186,14 +186,17 @@ void print_array(int n,
 		 DATA_TYPE POLYBENCH_1D(x2,N,n))
 
 {
+  DATA_TYPE __pb_checksum = 0;
   int i;
 
   for (i = 0; i < n; i++) {
-    fprintf (stderr, DATA_PRINTF_MODIFIER, x1[i]);
-    fprintf (stderr, DATA_PRINTF_MODIFIER, x2[i]);
-    if (i % 20 == 0) fprintf (stderr, "\n");
+    __pb_checksum += x1[i];
+    __pb_checksum += x2[i];
   }
+  fprintf (stderr, DATA_PRINTF_MODIFIER, __pb_checksum);
+  fprintf (stderr, "\n");
 }
+
 
 
 int main()

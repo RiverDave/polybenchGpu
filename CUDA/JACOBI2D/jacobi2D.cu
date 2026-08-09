@@ -30,9 +30,9 @@
 #define TSTEPS 20
 #define N 1000
 
+#ifndef NO_CPU_REF
 #define RUN_ON_CPU
-
-
+#endif
 void init_array(int n, DATA_TYPE POLYBENCH_2D(A,N,N,n,n), DATA_TYPE POLYBENCH_2D(B,N,N,n,n))
 {
 	int i, j;
@@ -172,15 +172,18 @@ void print_array(int n,
 		 DATA_TYPE POLYBENCH_2D(A,N,N,n,n))
 
 {
+  DATA_TYPE __pb_checksum = 0;
   int i, j;
 
   for (i = 0; i < n; i++)
     for (j = 0; j < n; j++) {
-      fprintf(stderr, DATA_PRINTF_MODIFIER, A[i][j]);
-      if ((i * n + j) % 20 == 0) fprintf(stderr, "\n");
+      __pb_checksum += A[i][j];
     }
   fprintf(stderr, "\n");
+  fprintf (stderr, DATA_PRINTF_MODIFIER, __pb_checksum);
+  fprintf (stderr, "\n");
 }
+
 
 
 int main(int argc, char** argv)

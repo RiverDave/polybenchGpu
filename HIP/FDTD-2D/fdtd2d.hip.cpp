@@ -28,9 +28,9 @@
 
 #define GPU_DEVICE 0
 
+#ifndef NO_CPU_REF
 #define RUN_ON_CPU
-
-
+#endif
 void init_arrays(int tmax, int nx, int ny, DATA_TYPE POLYBENCH_1D(_fict_, TMAX, TMAX), DATA_TYPE POLYBENCH_2D(ex,NX,NY,nx,ny), 
 		DATA_TYPE POLYBENCH_2D(ey,NX,NY,nx,ny), DATA_TYPE POLYBENCH_2D(hz,NX,NY,nx,ny))
 {
@@ -222,15 +222,18 @@ void print_array(int nx,
 		 int ny,
 		 DATA_TYPE POLYBENCH_2D(hz,NX,NY,nx,ny))
 {
+  DATA_TYPE __pb_checksum = 0;
   int i, j;
 
   for (i = 0; i < nx; i++)
     for (j = 0; j < ny; j++) {
-         fprintf(stderr, DATA_PRINTF_MODIFIER, hz[i][j]);
-      if ((i * nx + j) % 20 == 0) fprintf(stderr, "\n");
+         __pb_checksum += hz[i][j];
     }
   fprintf(stderr, "\n");
+  fprintf (stderr, DATA_PRINTF_MODIFIER, __pb_checksum);
+  fprintf (stderr, "\n");
 }
+
 
 
 int main()

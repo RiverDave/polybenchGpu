@@ -28,9 +28,9 @@
 #define GPU_DEVICE 0
 
 
+#ifndef NO_CPU_REF
 #define RUN_ON_CPU
-
-
+#endif
 void init_arrays(int ni, int nj,
 		DATA_TYPE *alpha,
 		DATA_TYPE *beta,
@@ -173,15 +173,18 @@ void syrkCuda(int ni, int nj, DATA_TYPE alpha, DATA_TYPE beta, DATA_TYPE POLYBEN
 static
 void print_array(int ni, DATA_TYPE POLYBENCH_2D(C,NI,NI,ni,ni))
 {
+  DATA_TYPE __pb_checksum = 0;
   int i, j;
 
   for (i = 0; i < ni; i++)
     for (j = 0; j < ni; j++) {
-	fprintf (stderr, DATA_PRINTF_MODIFIER, C[i][j]);
-	if ((i * ni + j) % 20 == 0) fprintf (stderr, "\n");
+	__pb_checksum += C[i][j];
     }
   fprintf (stderr, "\n");
+  fprintf (stderr, DATA_PRINTF_MODIFIER, __pb_checksum);
+  fprintf (stderr, "\n");
 }
+
 
 
 int main()

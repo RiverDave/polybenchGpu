@@ -32,9 +32,9 @@
 #define M_PI 3.14159
 #endif
 
+#ifndef NO_CPU_REF
 #define RUN_ON_CPU
-
-
+#endif
 void init_array(int nx, int ny, DATA_TYPE POLYBENCH_1D(x,NX,nx), DATA_TYPE POLYBENCH_2D(A,NX,NY,nx,ny))
 {
 	int i, j;
@@ -184,14 +184,17 @@ void ataxGpu(int nx, int ny, DATA_TYPE POLYBENCH_2D(A, NX, NY,nx,ny), DATA_TYPE 
 static
 void print_array(int nx, DATA_TYPE POLYBENCH_1D(y,NX,nx))
 {
+  DATA_TYPE __pb_checksum = 0;
   int i;
 
   for (i = 0; i < nx; i++) {
-    fprintf (stderr, DATA_PRINTF_MODIFIER, y[i]);
-    if (i % 20 == 0) fprintf (stderr, "\n");
+    __pb_checksum += y[i];
   }
   fprintf (stderr, "\n");
+  fprintf (stderr, DATA_PRINTF_MODIFIER, __pb_checksum);
+  fprintf (stderr, "\n");
 }
+
 
 
 int main(int argc, char** argv)

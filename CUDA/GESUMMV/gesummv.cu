@@ -32,9 +32,9 @@
 #define ALPHA 43532.0f
 #define BETA 12313.0f
 
+#ifndef NO_CPU_REF
 #define RUN_ON_CPU
-
-
+#endif
 void gesummv(int n, DATA_TYPE alpha, DATA_TYPE beta, DATA_TYPE POLYBENCH_2D(A,N,N,n,n), DATA_TYPE POLYBENCH_2D(B,N,N,n,n), DATA_TYPE POLYBENCH_1D(tmp,N,n),
 		DATA_TYPE POLYBENCH_1D(x,N,n), DATA_TYPE POLYBENCH_1D(y,N,n))
 {
@@ -167,13 +167,16 @@ void print_array(int n,
 		 DATA_TYPE POLYBENCH_1D(y,N,n))
 
 {
+  DATA_TYPE __pb_checksum = 0;
   int i;
 
   for (i = 0; i < n; i++) {
-    fprintf (stderr, DATA_PRINTF_MODIFIER, y[i]);
-    if (i % 20 == 0) fprintf (stderr, "\n");
+    __pb_checksum += y[i];
   }
+  fprintf (stderr, DATA_PRINTF_MODIFIER, __pb_checksum);
+  fprintf (stderr, "\n");
 }
+
 
 
 int main(int argc, char *argv[])

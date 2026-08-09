@@ -29,9 +29,9 @@
 #define GPU_DEVICE 0
 
 
+#ifndef NO_CPU_REF
 #define RUN_ON_CPU
-
-
+#endif
 void gemver(int n, DATA_TYPE alpha, DATA_TYPE beta, DATA_TYPE POLYBENCH_2D(A, N, N, n, n), DATA_TYPE POLYBENCH_1D(u1, N, n), DATA_TYPE POLYBENCH_1D(v1, N, n), 
 	DATA_TYPE POLYBENCH_1D(u2, N, n), DATA_TYPE POLYBENCH_1D(v2, N, n), DATA_TYPE POLYBENCH_1D(w, N, n), DATA_TYPE POLYBENCH_1D(x, N, n), DATA_TYPE POLYBENCH_1D(y, N, n), 
 	DATA_TYPE POLYBENCH_1D(z, N, n))
@@ -261,13 +261,16 @@ static
 void print_array(int n,
 		 DATA_TYPE POLYBENCH_1D(w,N,n))
 {
+  DATA_TYPE __pb_checksum = 0;
   int i;
 
   for (i = 0; i < n; i++) {
-    fprintf (stderr, DATA_PRINTF_MODIFIER, w[i]);
-    if (i % 20 == 0) fprintf (stderr, "\n");
+    __pb_checksum += w[i];
   }
+  fprintf (stderr, DATA_PRINTF_MODIFIER, __pb_checksum);
+  fprintf (stderr, "\n");
 }
+
 	
 
 int main(int argc, char *argv[])

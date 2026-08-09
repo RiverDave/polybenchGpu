@@ -26,9 +26,9 @@
 //define the error threshold for the results "not matching"
 #define PERCENT_DIFF_ERROR_THRESHOLD 0.05
 
+#ifndef NO_CPU_REF
 #define RUN_ON_CPU
-
-
+#endif
 void init_array(int n, DATA_TYPE POLYBENCH_1D(A,N,n), DATA_TYPE POLYBENCH_1D(B,N,n))
 {
 	int i;
@@ -154,15 +154,18 @@ void print_array(int n,
 		 DATA_TYPE POLYBENCH_1D(A,N,n))
 
 {
+  DATA_TYPE __pb_checksum = 0;
   int i;
 
   for (i = 0; i < n; i++)
     {
-      fprintf(stderr, DATA_PRINTF_MODIFIER, A[i]);
-      if (i % 20 == 0) fprintf(stderr, "\n");
+      __pb_checksum += A[i];
     }
   fprintf(stderr, "\n");
+  fprintf (stderr, DATA_PRINTF_MODIFIER, __pb_checksum);
+  fprintf (stderr, "\n");
 }
+
 
 
 int main(int argc, char** argv)

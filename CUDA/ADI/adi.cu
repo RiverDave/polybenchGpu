@@ -27,9 +27,9 @@
 
 #define GPU_DEVICE 0
 
+#ifndef NO_CPU_REF
 #define RUN_ON_CPU
-
-
+#endif
 void adi(int tsteps, int n, DATA_TYPE POLYBENCH_2D(A,N,N,n,n), DATA_TYPE POLYBENCH_2D(B,N,N,n,n), DATA_TYPE POLYBENCH_2D(X,N,N,n,n))
 {
 	for (int t = 0; t < _PB_TSTEPS; t++)
@@ -282,15 +282,18 @@ void print_array(int n,
 		 DATA_TYPE POLYBENCH_2D(X,N,N,n,n))
 
 {
+  DATA_TYPE __pb_checksum = 0;
   int i, j;
 
   for (i = 0; i < n; i++)
     for (j = 0; j < n; j++) {
-      fprintf(stderr, DATA_PRINTF_MODIFIER, X[i][j]);
-      if ((i * N + j) % 20 == 0) fprintf(stderr, "\n");
+      __pb_checksum += X[i][j];
     }
   fprintf(stderr, "\n");
+  fprintf (stderr, DATA_PRINTF_MODIFIER, __pb_checksum);
+  fprintf (stderr, "\n");
 }
+
 
 
 int main(int argc, char *argv[])

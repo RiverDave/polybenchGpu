@@ -29,9 +29,9 @@
 
 #define GPU_DEVICE 0
 
+#ifndef NO_CPU_REF
 #define RUN_ON_CPU
-
-
+#endif
 void conv3D(int ni, int nj, int nk, DATA_TYPE POLYBENCH_3D(A, NI, NJ, NK, ni, nj, nk), DATA_TYPE POLYBENCH_3D(B, NI, NJ, NK, ni, nj, nk))
 {
 	int i, j, k;
@@ -178,17 +178,20 @@ static
 void print_array(int ni, int nj, int nk,
 		 DATA_TYPE POLYBENCH_3D(B,NI,NJ,NK,ni,nj,nk))
 {
+  DATA_TYPE __pb_checksum = 0;
   int i, j, k;
 
   for (i = 0; i < ni; i++)
     for (j = 0; j < nj; j++) 
 	for (k = 0; k < nk; k++)
 	{
-	fprintf (stderr, DATA_PRINTF_MODIFIER, B[i][j][k]);
-	if ((i * (nj*nk) + j*nk + k) % 20 == 0) fprintf (stderr, "\n");
+	__pb_checksum += B[i][j][k];
     }
   fprintf (stderr, "\n");
+  fprintf (stderr, DATA_PRINTF_MODIFIER, __pb_checksum);
+  fprintf (stderr, "\n");
 }
+
 
 
 int main(int argc, char *argv[])
