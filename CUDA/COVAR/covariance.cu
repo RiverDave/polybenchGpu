@@ -119,7 +119,7 @@ void GPU_argv_init()
 }
 
 
-__global__ void mean_kernel(int m, int n, DATA_TYPE *mean, DATA_TYPE *data)
+static __global__ void mean_kernel(int m, int n, DATA_TYPE *mean, DATA_TYPE *data)
 {
 	int j = blockIdx.x * blockDim.x + threadIdx.x;
 
@@ -137,7 +137,7 @@ __global__ void mean_kernel(int m, int n, DATA_TYPE *mean, DATA_TYPE *data)
 }
 
 
-__global__ void reduce_kernel(int m, int n, DATA_TYPE *mean, DATA_TYPE *data)
+static __global__ void reduce_kernel(int m, int n, DATA_TYPE *mean, DATA_TYPE *data)
 {
 	int j = blockIdx.x * blockDim.x + threadIdx.x;
 	int i = blockIdx.y * blockDim.y + threadIdx.y;
@@ -149,7 +149,7 @@ __global__ void reduce_kernel(int m, int n, DATA_TYPE *mean, DATA_TYPE *data)
 }
 
 
-__global__ void covar_kernel(int m, int n, DATA_TYPE *symmat, DATA_TYPE *data)
+static __global__ void covar_kernel(int m, int n, DATA_TYPE *symmat, DATA_TYPE *data)
 {
 	int j1 = blockIdx.x * blockDim.x + threadIdx.x;
 	int i, j2;

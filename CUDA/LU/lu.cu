@@ -95,7 +95,7 @@ void GPU_argv_init()
 }
 
 
-__global__ void lu_kernel1(int n, DATA_TYPE *A, int k)
+static __global__ void lu_kernel1(int n, DATA_TYPE *A, int k)
 {
 	int j = blockIdx.x * blockDim.x + threadIdx.x;
 	
@@ -106,7 +106,7 @@ __global__ void lu_kernel1(int n, DATA_TYPE *A, int k)
 }
 
 
-__global__ void lu_kernel2(int n, DATA_TYPE *A, int k)
+static __global__ void lu_kernel2(int n, DATA_TYPE *A, int k)
 {
 	int j = blockIdx.x * blockDim.x + threadIdx.x;
 	int i = blockIdx.y * blockDim.y + threadIdx.y;

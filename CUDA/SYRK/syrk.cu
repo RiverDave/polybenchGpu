@@ -118,7 +118,7 @@ void GPU_argv_init()
 }
 
 
-__global__ void syrk_kernel(int ni, int nj, DATA_TYPE alpha, DATA_TYPE beta, DATA_TYPE *a, DATA_TYPE *c)
+static __global__ void syrk_kernel(int ni, int nj, DATA_TYPE alpha, DATA_TYPE beta, DATA_TYPE *a, DATA_TYPE *c)
 {
 	/*  C := alpha*A*A' + beta*C */
 	int j = blockIdx.x * blockDim.x + threadIdx.x;

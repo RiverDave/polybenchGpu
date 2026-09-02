@@ -126,7 +126,7 @@ void GPU_argv_init()
 }
 
 
-__global__ void doitgen_kernel1(DATA_TYPE *sum, DATA_TYPE *A, DATA_TYPE *C4, int r)
+static __global__ void doitgen_kernel1(DATA_TYPE *sum, DATA_TYPE *A, DATA_TYPE *C4, int r)
 {
 	int p = blockIdx.x * blockDim.x + threadIdx.x;
 	int q = blockIdx.y * blockDim.y + threadIdx.y;
@@ -143,7 +143,7 @@ __global__ void doitgen_kernel1(DATA_TYPE *sum, DATA_TYPE *A, DATA_TYPE *C4, int
 	}
 }
 
-__global__ void doitgen_kernel2(DATA_TYPE *sum, DATA_TYPE *A, DATA_TYPE *C4, int r)
+static __global__ void doitgen_kernel2(DATA_TYPE *sum, DATA_TYPE *A, DATA_TYPE *C4, int r)
 {
 	int p = blockIdx.x * blockDim.x + threadIdx.x;
 	int q = blockIdx.y * blockDim.y + threadIdx.y;

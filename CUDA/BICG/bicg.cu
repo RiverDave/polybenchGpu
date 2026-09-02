@@ -92,7 +92,7 @@ void GPU_argv_init()
 
 
 //Distributed (split) from initial loop and permuted into reverse order to allow parallelism...
-__global__ void bicg_kernel1(int nx, int ny, DATA_TYPE *A, DATA_TYPE *r, DATA_TYPE *s)
+static __global__ void bicg_kernel1(int nx, int ny, DATA_TYPE *A, DATA_TYPE *r, DATA_TYPE *s)
 {
 	int j = blockIdx.x * blockDim.x + threadIdx.x;
 	
@@ -110,7 +110,7 @@ __global__ void bicg_kernel1(int nx, int ny, DATA_TYPE *A, DATA_TYPE *r, DATA_TY
 
 
 //Distributed (split) from initial loop to allow parallelism
-__global__ void bicg_kernel2(int nx, int ny, DATA_TYPE *A, DATA_TYPE *p, DATA_TYPE *q)
+static __global__ void bicg_kernel2(int nx, int ny, DATA_TYPE *A, DATA_TYPE *p, DATA_TYPE *q)
 {
 	int i = blockIdx.x * blockDim.x + threadIdx.x;
 	

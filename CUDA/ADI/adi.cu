@@ -140,7 +140,7 @@ void GPU_argv_init()
 }
 
 
-__global__ void adi_kernel1(int n, DATA_TYPE* A, DATA_TYPE* B, DATA_TYPE* X)
+static __global__ void adi_kernel1(int n, DATA_TYPE* A, DATA_TYPE* B, DATA_TYPE* X)
 {
 	int i1 = blockIdx.x * blockDim.x + threadIdx.x;
 	
@@ -155,7 +155,7 @@ __global__ void adi_kernel1(int n, DATA_TYPE* A, DATA_TYPE* B, DATA_TYPE* X)
 }
 
 
-__global__ void adi_kernel2(int n, DATA_TYPE* A, DATA_TYPE* B, DATA_TYPE* X)
+static __global__ void adi_kernel2(int n, DATA_TYPE* A, DATA_TYPE* B, DATA_TYPE* X)
 {
 	int i1 = blockIdx.x * blockDim.x + threadIdx.x;
 	
@@ -166,7 +166,7 @@ __global__ void adi_kernel2(int n, DATA_TYPE* A, DATA_TYPE* B, DATA_TYPE* X)
 }
 	
 
-__global__ void adi_kernel3(int n, DATA_TYPE* A, DATA_TYPE* B, DATA_TYPE* X)
+static __global__ void adi_kernel3(int n, DATA_TYPE* A, DATA_TYPE* B, DATA_TYPE* X)
 {
 	int i1 = blockIdx.x * blockDim.x + threadIdx.x;
 	
@@ -180,7 +180,7 @@ __global__ void adi_kernel3(int n, DATA_TYPE* A, DATA_TYPE* B, DATA_TYPE* X)
 }
 
 
-__global__ void adi_kernel4(int n, DATA_TYPE* A, DATA_TYPE* B, DATA_TYPE* X, int i1)
+static __global__ void adi_kernel4(int n, DATA_TYPE* A, DATA_TYPE* B, DATA_TYPE* X, int i1)
 {
 	int i2 = blockIdx.x * blockDim.x + threadIdx.x;
 	
@@ -192,7 +192,7 @@ __global__ void adi_kernel4(int n, DATA_TYPE* A, DATA_TYPE* B, DATA_TYPE* X, int
 }
 
 
-__global__ void adi_kernel5(int n, DATA_TYPE* A, DATA_TYPE* B, DATA_TYPE* X)
+static __global__ void adi_kernel5(int n, DATA_TYPE* A, DATA_TYPE* B, DATA_TYPE* X)
 {
 	int i2 = blockIdx.x * blockDim.x + threadIdx.x;
 	
@@ -203,7 +203,7 @@ __global__ void adi_kernel5(int n, DATA_TYPE* A, DATA_TYPE* B, DATA_TYPE* X)
 }
 
 
-__global__ void adi_kernel6(int n, DATA_TYPE* A, DATA_TYPE* B, DATA_TYPE* X, int i1)
+static __global__ void adi_kernel6(int n, DATA_TYPE* A, DATA_TYPE* B, DATA_TYPE* X, int i1)
 {
 	int i2 = blockIdx.x * blockDim.x + threadIdx.x;
 	
