@@ -31,7 +31,7 @@
 
 #  ifdef STANDARD_DATASET /* Default if unspecified. */
 #define TSTEPS 20
-#define N 1000
+# define N (1000*PB_SCALE)
 #  endif
 
 #  ifdef LARGE_DATASET

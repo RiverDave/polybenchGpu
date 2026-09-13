@@ -30,8 +30,8 @@
 #  endif
 
 #  ifdef STANDARD_DATASET /* Default if unspecified. */
-#define NX 4096
-#define NY 4096
+# define NX (4096*PB_SCALE)
+# define NY (4096*PB_SCALE)
 #  endif
 
 #  ifdef LARGE_DATASET

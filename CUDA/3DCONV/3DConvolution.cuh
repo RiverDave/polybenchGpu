@@ -32,9 +32,9 @@
 #  endif
 
 #  ifdef STANDARD_DATASET /* Default if unspecified. */
-#define NI 256
-#define NJ 256
-#define NK 256
+# define NI (256*PB_SCALE)
+# define NJ (256*PB_SCALE)
+# define NK (256*PB_SCALE)
 #  endif
 
 #  ifdef LARGE_DATASET

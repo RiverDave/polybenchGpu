@@ -30,8 +30,8 @@
 #  endif
 
 #  ifdef STANDARD_DATASET /* Default if unspecified. */
-#define NI 1024
-#define NJ 1024
+# define NI (1024*PB_SCALE)
+# define NJ (1024*PB_SCALE)
 #  endif
 
 #  ifdef LARGE_DATASET

@@ -28,7 +28,7 @@
 #  endif
 
 #  ifdef STANDARD_DATASET /* Default if unspecified. */
-#define N 2048
+# define N (2048*PB_SCALE)
 #  endif
 
 #  ifdef LARGE_DATASET

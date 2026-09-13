@@ -33,8 +33,8 @@
 
 #  ifdef STANDARD_DATASET /* Default if unspecified. */
 #define TMAX 500
-#define NX 2048
-#define NY 2048
+# define NX (2048*PB_SCALE)
+# define NY (2048*PB_SCALE)
 #  endif
 
 #  ifdef LARGE_DATASET
