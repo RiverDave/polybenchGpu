@@ -136,14 +136,23 @@ void luCuda(int n, DATA_TYPE POLYBENCH_2D(A,N,N,n,n), DATA_TYPE POLYBENCH_2D(A_o
 	for (int k = 0; k < N; k++)
 	{
 		grid1.x = (unsigned int)(ceil((float)(N - (k + 1)) / ((float)block1.x)));
-		lu_kernel1<<<grid1, block1>>>(n, AGpu, k);
-		cudaThreadSynchronize();
+		/* Largest j the grid reaches; the guard needs j > k. */
+		if ((int)(grid1.x * block1.x) - 1 > k)
+		{
+			lu_kernel1<<<grid1, block1>>>(n, AGpu, k);
+			cudaThreadSynchronize();
+		}
 
 		grid2.x = (unsigned int)(ceil((float)(N - (k + 1)) / ((float)block2.x)));
 		grid2.y = (unsigned int)(ceil((float)(N - (k + 1)) / ((float)block2.y)));
-		lu_kernel2<<<grid2, block2>>>(n, AGpu, k);
-		cudaThreadSynchronize();
+		/* Largest j and i the grid reaches; the guard needs both > k. */
+		if ((int)(grid2.x * block2.x) - 1 > k && (int)(grid2.y * block2.y) - 1 > k)
+		{
+			lu_kernel2<<<grid2, block2>>>(n, AGpu, k);
+			cudaThreadSynchronize();
+		}
 	}
+	cudaThreadSynchronize();
 	
 	/* Stop and print timer. */
 	printf("GPU Time in seconds:\n");
