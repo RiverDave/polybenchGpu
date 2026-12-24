@@ -239,27 +239,22 @@ void adiCuda(int tsteps, int n, DATA_TYPE POLYBENCH_2D(A,N,N,n,n), DATA_TYPE POL
 	{
 		
 		adi_kernel1<<<grid1, block1>>>(n, A_gpu, B_gpu, X_gpu);
-		cudaThreadSynchronize();
 		adi_kernel2<<<grid1, block1>>>(n, A_gpu, B_gpu, X_gpu);
-		cudaThreadSynchronize();
 		adi_kernel3<<<grid1, block1>>>(n, A_gpu, B_gpu, X_gpu);
-		cudaThreadSynchronize();
 	
 		for (int i1 = 1; i1 < _PB_N; i1++)
 		{
 			adi_kernel4<<<grid1, block1>>>(n, A_gpu, B_gpu, X_gpu, i1);
-			cudaThreadSynchronize();
 		}
 
 		adi_kernel5<<<grid1, block1>>>(n, A_gpu, B_gpu, X_gpu);
-		cudaThreadSynchronize();
 		
 		for (int i1 = 0; i1 < _PB_N-2; i1++)
 		{
 			adi_kernel6<<<grid1, block1>>>(n, A_gpu, B_gpu, X_gpu, i1);
-			cudaThreadSynchronize();
 		}
 	}
+	cudaThreadSynchronize();
 
 	/* Stop and print timer. */
 	printf("GPU Time in seconds:\n");
