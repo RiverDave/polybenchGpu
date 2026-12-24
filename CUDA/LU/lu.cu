@@ -95,9 +95,9 @@ void GPU_argv_init()
 }
 
 
-static __global__ void lu_kernel1(int n, DATA_TYPE *A, int k)
+static __global__ void lu_kernel1(int n, DATA_TYPE *A, int k, unsigned int firstX)
 {
-	int j = blockIdx.x * blockDim.x + threadIdx.x;
+	int j = (blockIdx.x + firstX) * blockDim.x + threadIdx.x;
 	
 	if ((j > k) && (j < _PB_N))
 	{
@@ -106,10 +106,10 @@ static __global__ void lu_kernel1(int n, DATA_TYPE *A, int k)
 }
 
 
-static __global__ void lu_kernel2(int n, DATA_TYPE *A, int k)
+static __global__ void lu_kernel2(int n, DATA_TYPE *A, int k, unsigned int firstX, unsigned int firstY)
 {
-	int j = blockIdx.x * blockDim.x + threadIdx.x;
-	int i = blockIdx.y * blockDim.y + threadIdx.y;
+	int j = (blockIdx.x + firstX) * blockDim.x + threadIdx.x;
+	int i = (blockIdx.y + firstY) * blockDim.y + threadIdx.y;
 	
 	if ((i > k) && (j > k) && (i < _PB_N) && (j < _PB_N))
 	{
@@ -136,14 +136,28 @@ void luCuda(int n, DATA_TYPE POLYBENCH_2D(A,N,N,n,n), DATA_TYPE POLYBENCH_2D(A_o
 	for (int k = 0; k < N; k++)
 	{
 		grid1.x = (unsigned int)(ceil((float)(N - (k + 1)) / ((float)block1.x)));
-		lu_kernel1<<<grid1, block1>>>(n, AGpu, k);
-		cudaThreadSynchronize();
+		/* Block b holds indices up to b*dim + dim-1; the guard needs > k, so b >= (k+1)/dim. */
+		unsigned int first1 = (k + 1) / block1.x;
+		if (grid1.x > first1)
+		{
+			grid1.x -= first1;
+			lu_kernel1<<<grid1, block1>>>(n, AGpu, k, first1);
+			cudaThreadSynchronize();
+		}
 
 		grid2.x = (unsigned int)(ceil((float)(N - (k + 1)) / ((float)block2.x)));
 		grid2.y = (unsigned int)(ceil((float)(N - (k + 1)) / ((float)block2.y)));
-		lu_kernel2<<<grid2, block2>>>(n, AGpu, k);
-		cudaThreadSynchronize();
+		unsigned int first2x = (k + 1) / block2.x;
+		unsigned int first2y = (k + 1) / block2.y;
+		if (grid2.x > first2x && grid2.y > first2y)
+		{
+			grid2.x -= first2x;
+			grid2.y -= first2y;
+			lu_kernel2<<<grid2, block2>>>(n, AGpu, k, first2x, first2y);
+			cudaThreadSynchronize();
+		}
 	}
+	cudaThreadSynchronize();
 	
 	/* Stop and print timer. */
 	printf("GPU Time in seconds:\n");
