@@ -80,6 +80,21 @@ static __global__ void runJacobiCUDA_kernel2(int n, DATA_TYPE* A, DATA_TYPE* B)
 }
 
 
+// kernel1 of the next step, reading A as the skipped kernel2 would have left it:
+// B where kernel2 copies, A elsewhere. The new values go to A.
+static __global__ void runJacobiCUDA_kernel1_fromB(int n, DATA_TYPE* A, DATA_TYPE* B)
+{
+	int i = blockIdx.x * blockDim.x + threadIdx.x;
+	
+	if ((i > 0) && (i < (_PB_N-1)))
+	{
+		DATA_TYPE left = (i - 1 > 0) ? B[i-1] : A[i-1];
+		DATA_TYPE right = (i + 1 < (_PB_N-1)) ? B[i + 1] : A[i + 1];
+		A[i] = 0.33333 * (left + B[i] + right);
+	}
+}
+
+
 void compareResults(int n, DATA_TYPE POLYBENCH_1D(a,N,n), DATA_TYPE POLYBENCH_1D(a_outputFromGpu,N,n), DATA_TYPE POLYBENCH_1D(b,N,n), DATA_TYPE POLYBENCH_1D(b_outputFromGpu,N,n))
 {
 	int i, fail;
@@ -126,11 +141,25 @@ void runJacobi1DCUDA(int tsteps, int n, DATA_TYPE POLYBENCH_1D(A,N,n), DATA_TYPE
 	/* Start timer. */
   	polybench_start_instruments;
 
-	for (int t = 0; t < _PB_TSTEPS ; t++)
+	int t = 0;
+	for (; t + 1 < _PB_TSTEPS ; t += 2)
 	{
 		runJacobiCUDA_kernel1 <<< grid, block >>> (n, Agpu, Bgpu);
 		cudaThreadSynchronize();
-		runJacobiCUDA_kernel2 <<< grid, block>>> (n, Agpu, Bgpu);
+		runJacobiCUDA_kernel1_fromB <<< grid, block >>> (n, Agpu, Bgpu);
+		cudaThreadSynchronize();
+	}
+	if (t < _PB_TSTEPS)
+	{
+		runJacobiCUDA_kernel1 <<< grid, block >>> (n, Agpu, Bgpu);
+		cudaThreadSynchronize();
+		runJacobiCUDA_kernel2 <<< grid, block >>> (n, Agpu, Bgpu);
+		cudaThreadSynchronize();
+	}
+	else if (t > 0)
+	{
+		// B is one step behind: same copy kernel, other direction
+		runJacobiCUDA_kernel2 <<< grid, block >>> (n, Bgpu, Agpu);
 		cudaThreadSynchronize();
 	}
 
