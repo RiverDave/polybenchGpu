@@ -121,7 +121,19 @@ void GPU_argv_init()
 }
 
 
-static __global__ void gramschmidt_kernel1(int ni, int nj, DATA_TYPE *a, DATA_TYPE *r, DATA_TYPE *q, int k)
+// Added: copy column k of a into a contiguous buffer, one thread per row.
+static __global__ void pack_kernel(DATA_TYPE *a, DATA_TYPE *col, int k)
+{
+	int i = blockIdx.x * blockDim.x + threadIdx.x;
+
+	if (i < NI)
+	{
+		col[i] = a[i * NJ + k];
+	}
+}
+
+
+static __global__ void gramschmidt_kernel1(int ni, int nj, DATA_TYPE *col, DATA_TYPE *r)
 {
 	int tid = blockIdx.x * blockDim.x + threadIdx.x;
 
@@ -131,41 +143,41 @@ static __global__ void gramschmidt_kernel1(int ni, int nj, DATA_TYPE *a, DATA_TY
 		int i;
 		for (i = 0; i < _PB_NI; i++)
 		{
-			nrm += a[i * NJ + k] * a[i * NJ + k];
+			nrm += col[i] * col[i];
 		}
-      		r[k * NJ + k] = sqrt(nrm);
+      		r[0] = sqrt(nrm);
 	}
 }
 
 
-static __global__ void gramschmidt_kernel2(int ni, int nj, DATA_TYPE *a, DATA_TYPE *r, DATA_TYPE *q, int k)
+static __global__ void gramschmidt_kernel2(int ni, int nj, DATA_TYPE *col, DATA_TYPE *r, DATA_TYPE *q)
 {
 	int i = blockIdx.x * blockDim.x + threadIdx.x;
 	
 	if (i < _PB_NI)
 	{	
-		q[i * NJ + k] = a[i * NJ + k] / r[k * NJ + k];
+		q[i] = col[i] / r[0];
 	}
 }
 
 
-static __global__ void gramschmidt_kernel3(int ni, int nj, DATA_TYPE *a, DATA_TYPE *r, DATA_TYPE *q, int k)
+static __global__ void gramschmidt_kernel3(int ni, int nj, DATA_TYPE *a, DATA_TYPE *q, int k)
 {
 	int j = blockIdx.x * blockDim.x + threadIdx.x;
 
 	if ((j > k) && (j < _PB_NJ))
 	{
-		r[k*NJ + j] = 0.0;
+		DATA_TYPE rkj = 0.0;
 
 		int i;
 		for (i = 0; i < _PB_NI; i++)
 		{
-			r[k*NJ + j] += q[i*NJ + k] * a[i*NJ + j];
+			rkj += q[i] * a[i*NJ + j];
 		}
 		
 		for (i = 0; i < _PB_NI; i++)
 		{
-			a[i*NJ + j] -= q[i*NJ + k] * r[k*NJ + j];
+			a[i*NJ + j] -= q[i] * rkj;
 		}
 	}
 }
@@ -178,13 +190,16 @@ void gramschmidtCuda(int ni, int nj, DATA_TYPE POLYBENCH_2D(A,NI,NJ,ni,nj), DATA
 	dim3 gridKernel2((size_t)ceil(((float)NJ) / ((float)DIM_THREAD_BLOCK_X)), 1);
 	dim3 gridKernel3((size_t)ceil(((float)NJ) / ((float)DIM_THREAD_BLOCK_X)), 1);
 	
+	dim3 gridPack((size_t)ceil(((float)NI) / ((float)DIM_THREAD_BLOCK_X)), 1);
 	DATA_TYPE *A_gpu;
 	DATA_TYPE *R_gpu;
 	DATA_TYPE *Q_gpu;
+	DATA_TYPE *col_gpu;
 
 	cudaMalloc((void **)&A_gpu, sizeof(DATA_TYPE) * NI * NJ);
-	cudaMalloc((void **)&R_gpu, sizeof(DATA_TYPE) * NJ * NJ);
-	cudaMalloc((void **)&Q_gpu, sizeof(DATA_TYPE) * NI * NJ);
+	cudaMalloc((void **)&R_gpu, sizeof(DATA_TYPE));	// was NJ * NJ; only R[k][k] of the current k is read by another kernel
+	cudaMalloc((void **)&Q_gpu, sizeof(DATA_TYPE) * NI);	// was NI * NJ; only column k of the current k is read
+	cudaMalloc((void **)&col_gpu, sizeof(DATA_TYPE) * NI);
 	cudaMemcpy(A_gpu, A, sizeof(DATA_TYPE) * NI * NJ, cudaMemcpyHostToDevice);
 	
 	/* Start timer. */
@@ -192,11 +207,12 @@ void gramschmidtCuda(int ni, int nj, DATA_TYPE POLYBENCH_2D(A,NI,NJ,ni,nj), DATA
 	int k;
 	for (k = 0; k < _PB_NJ; k++)
 	{
-		gramschmidt_kernel1<<<gridKernel1,block>>>(ni, nj, A_gpu, R_gpu, Q_gpu, k);
+		pack_kernel<<<gridPack,block>>>(A_gpu, col_gpu, k);
+		gramschmidt_kernel1<<<gridKernel1,block>>>(ni, nj, col_gpu, R_gpu);
 		cudaThreadSynchronize();
-		gramschmidt_kernel2<<<gridKernel2,block>>>(ni, nj, A_gpu, R_gpu, Q_gpu, k);
+		gramschmidt_kernel2<<<gridKernel2,block>>>(ni, nj, col_gpu, R_gpu, Q_gpu);
 		cudaThreadSynchronize();
-		gramschmidt_kernel3<<<gridKernel3,block>>>(ni, nj, A_gpu, R_gpu, Q_gpu, k);
+		gramschmidt_kernel3<<<gridKernel3,block>>>(ni, nj, A_gpu, Q_gpu, k);
 		cudaThreadSynchronize();
 	}
 	printf("GPU Time in seconds:\n");
@@ -208,6 +224,7 @@ void gramschmidtCuda(int ni, int nj, DATA_TYPE POLYBENCH_2D(A,NI,NJ,ni,nj), DATA
 	cudaFree(A_gpu);
 	cudaFree(R_gpu);
 	cudaFree(Q_gpu);
+	cudaFree(col_gpu);
 }
 
 
