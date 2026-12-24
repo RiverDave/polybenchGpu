@@ -95,6 +95,50 @@ static __global__ void runJacobiCUDA_kernel2(int n, DATA_TYPE* A, DATA_TYPE* B)
 }
 
 
+// FUSED: kernel1 + kernel2 of one time step, and of two time steps. Read only A, write only A2 (every element, borders copied).
+// NEW1 is an element after the first step, recomputed for the neighbours. B is not written: the original step that ends the loop overwrites it.
+#define INSIDE(i,j) (((i) >= 1) && ((i) < (_PB_N-1)) && ((j) >= 1) && ((j) < (_PB_N-1)))
+// ROUND_MUL: the original rounds each new element to float when it stores it. A plain product would be merged with the
+// following addition into one fused multiply-add and change the last bit (emu.py cannot see that, ptxcheck.py can).
+#ifdef __CUDA__
+#define ROUND_MUL(a,b) __fmul_rn(a,b)
+#else
+#define ROUND_MUL(a,b) ((a) * (b))
+#endif
+#define NEW1(i,j) (ROUND_MUL(0.2f, A[(i)*N + (j)] + A[(i)*N + ((j)-1)] + A[(i)*N + (1 + (j))] + A[(1 + (i))*N + (j)] + A[((i)-1)*N + (j)]))
+#define STEP1(i,j) (INSIDE(i,j) ? NEW1(i,j) : A[(i)*N + (j)])
+static __global__ void runJacobiCUDA_step1(int n, DATA_TYPE* A, DATA_TYPE* A2)
+{
+	int i = blockIdx.y * blockDim.y + threadIdx.y;
+	int j = blockIdx.x * blockDim.x + threadIdx.x;
+
+	if ((i < _PB_N) && (j < _PB_N))
+	{
+		A2[i*N + j] = STEP1(i,j);
+	}
+}
+
+
+static __global__ void runJacobiCUDA_step2(int n, DATA_TYPE* A, DATA_TYPE* A2)
+{
+	int i = blockIdx.y * blockDim.y + threadIdx.y;
+	int j = blockIdx.x * blockDim.x + threadIdx.x;
+
+	if ((i >= 2) && (i < (_PB_N-2)) && (j >= 2) && (j < (_PB_N-2)))
+	{
+		A2[i*N + j] = 0.2f * (NEW1(i,j) + NEW1(i,j-1) + NEW1(i,1+j) + NEW1(1+i,j) + NEW1(i-1,j));
+	}
+	else if (INSIDE(i,j))
+	{
+		A2[i*N + j] = 0.2f * (STEP1(i,j) + STEP1(i,j-1) + STEP1(i,1+j) + STEP1(1+i,j) + STEP1(i-1,j));
+	}
+	else if ((i < _PB_N) && (j < _PB_N))
+	{
+		A2[i*N + j] = A[i*N + j];
+	}
+}
+
+
 void compareResults(int n, DATA_TYPE POLYBENCH_2D(a,N,N,n,n), DATA_TYPE POLYBENCH_2D(a_outputFromGpu,N,N,n,n), DATA_TYPE POLYBENCH_2D(b,N,N,n,n), DATA_TYPE POLYBENCH_2D(b_outputFromGpu,N,N,n,n))
 {
 	int i, j, fail;
@@ -135,6 +179,9 @@ void runJacobi2DCUDA(int tsteps, int n, DATA_TYPE POLYBENCH_2D(A,N,N,n,n), DATA_
 
 	cudaMalloc(&Agpu, N * N * sizeof(DATA_TYPE));
 	cudaMalloc(&Bgpu, N * N * sizeof(DATA_TYPE));
+	// Second copy of A. If the card has no room, the original loop below runs unchanged.
+	DATA_TYPE* A2gpu = NULL;
+	cudaError_t err = cudaMalloc(&A2gpu, N * N * sizeof(DATA_TYPE));
 	cudaMemcpy(Agpu, A, N * N * sizeof(DATA_TYPE), cudaMemcpyHostToDevice);
 	cudaMemcpy(Bgpu, B, N * N * sizeof(DATA_TYPE), cudaMemcpyHostToDevice);
 
@@ -144,7 +191,23 @@ void runJacobi2DCUDA(int tsteps, int n, DATA_TYPE POLYBENCH_2D(A,N,N,n,n), DATA_
 	/* Start timer. */
   	polybench_start_instruments;
 
-	for (int t = 0; t < _PB_TSTEPS; t++)
+	int t = 0;
+	// Two launches per iteration, so every launch keeps fixed buffers. Strictly less: at least one original step must run last to write B.
+	for (; err == cudaSuccess && t + 4 < _PB_TSTEPS; t += 4)
+	{
+		runJacobiCUDA_step2<<<grid,block>>>(n, Agpu, A2gpu);
+		cudaThreadSynchronize();
+		runJacobiCUDA_step2<<<grid,block>>>(n, A2gpu, Agpu);
+		cudaThreadSynchronize();
+	}
+	for (; err == cudaSuccess && t + 3 < _PB_TSTEPS; t += 3)
+	{
+		runJacobiCUDA_step2<<<grid,block>>>(n, Agpu, A2gpu);
+		cudaThreadSynchronize();
+		runJacobiCUDA_step1<<<grid,block>>>(n, A2gpu, Agpu);
+		cudaThreadSynchronize();
+	}
+	for (; t < _PB_TSTEPS; t++)
 	{
 		runJacobiCUDA_kernel1<<<grid,block>>>(n, Agpu, Bgpu);
 		cudaThreadSynchronize();
@@ -162,6 +225,7 @@ void runJacobi2DCUDA(int tsteps, int n, DATA_TYPE POLYBENCH_2D(A,N,N,n,n), DATA_
 
 	cudaFree(Agpu);
 	cudaFree(Bgpu);
+	cudaFree(A2gpu);
 }
 
 

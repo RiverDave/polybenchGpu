@@ -80,6 +80,40 @@ static __global__ void runJacobiCUDA_kernel2(int n, DATA_TYPE* A, DATA_TYPE* B)
 }
 
 
+// FUSED: kernel1 + kernel2 of FUSE_STEPS time steps. Reads only A, writes only A2 (every element, borders copied).
+// Each thread redoes its neighbours' intermediate values. B is not written: the original steps that end the loop overwrite it.
+#define FUSE_STEPS 4
+static __global__ void runJacobiCUDA_steps(int n, DATA_TYPE* A, DATA_TYPE* A2)
+{
+	int i = blockIdx.x * blockDim.x + threadIdx.x;
+
+	if (i < _PB_N)
+	{
+		DATA_TYPE w[2 * FUSE_STEPS + 1];	// w[d] is element i + d - FUSE_STEPS
+		for (int d = 0; d <= 2 * FUSE_STEPS; d++)
+		{
+			int e = i + d - FUSE_STEPS;
+			w[d] = ((e >= 0) && (e < _PB_N)) ? A[e] : 0.0f;
+		}
+		for (int s = 1; s <= FUSE_STEPS; s++)
+		{
+			DATA_TYPE left = w[s - 1];
+			for (int d = s; d <= 2 * FUSE_STEPS - s; d++)
+			{
+				int e = i + d - FUSE_STEPS;
+				DATA_TYPE old = w[d];
+				if ((e > 0) && (e < (_PB_N-1)))
+				{
+					w[d] = 0.33333 * (left + old + w[d + 1]);
+				}
+				left = old;
+			}
+		}
+		A2[i] = w[FUSE_STEPS];
+	}
+}
+
+
 void compareResults(int n, DATA_TYPE POLYBENCH_1D(a,N,n), DATA_TYPE POLYBENCH_1D(a_outputFromGpu,N,n), DATA_TYPE POLYBENCH_1D(b,N,n), DATA_TYPE POLYBENCH_1D(b_outputFromGpu,N,n))
 {
 	int i, fail;
@@ -115,6 +149,9 @@ void runJacobi1DCUDA(int tsteps, int n, DATA_TYPE POLYBENCH_1D(A,N,n), DATA_TYPE
 
 	cudaMalloc(&Agpu, N * sizeof(DATA_TYPE));
 	cudaMalloc(&Bgpu, N * sizeof(DATA_TYPE));
+	// Second copy of A. If the card has no room, the original loop below runs unchanged.
+	DATA_TYPE* A2gpu = NULL;
+	cudaError_t err = cudaMalloc(&A2gpu, N * sizeof(DATA_TYPE));
 
 	cudaMemcpy(Agpu, A, N * sizeof(DATA_TYPE), cudaMemcpyHostToDevice);
 	cudaMemcpy(Bgpu, B, N * sizeof(DATA_TYPE), cudaMemcpyHostToDevice);
@@ -126,7 +163,16 @@ void runJacobi1DCUDA(int tsteps, int n, DATA_TYPE POLYBENCH_1D(A,N,n), DATA_TYPE
 	/* Start timer. */
   	polybench_start_instruments;
 
-	for (int t = 0; t < _PB_TSTEPS ; t++)
+	int t = 0;
+	// Two launches per iteration, so every launch keeps fixed buffers. Strictly less: at least one original step must run last to write B.
+	for (; err == cudaSuccess && t + 2 * FUSE_STEPS < _PB_TSTEPS; t += 2 * FUSE_STEPS)
+	{
+		runJacobiCUDA_steps <<< grid, block >>> (n, Agpu, A2gpu);
+		cudaThreadSynchronize();
+		runJacobiCUDA_steps <<< grid, block >>> (n, A2gpu, Agpu);
+		cudaThreadSynchronize();
+	}
+	for (; t < _PB_TSTEPS ; t++)
 	{
 		runJacobiCUDA_kernel1 <<< grid, block >>> (n, Agpu, Bgpu);
 		cudaThreadSynchronize();
@@ -144,6 +190,7 @@ void runJacobi1DCUDA(int tsteps, int n, DATA_TYPE POLYBENCH_1D(A,N,n), DATA_TYPE
 
 	cudaFree(Agpu);
 	cudaFree(Bgpu);
+	cudaFree(A2gpu);
 }
 
 
