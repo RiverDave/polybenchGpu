@@ -149,7 +149,8 @@ static __global__ void gramschmidt_kernel2(int ni, int nj, DATA_TYPE *a, DATA_TY
 }
 
 
-static __global__ void gramschmidt_kernel3(int ni, int nj, DATA_TYPE *a, DATA_TYPE *r, DATA_TYPE *q, int k)
+// FUSED: kernel3 of step k + kernel1 of step k+1 (the norm of column k+1, which thread j == k+1 has just written)
+static __global__ void gramschmidt_kernel31(int ni, int nj, DATA_TYPE *a, DATA_TYPE *r, DATA_TYPE *q, int k)
 {
 	int j = blockIdx.x * blockDim.x + threadIdx.x;
 
@@ -163,9 +164,15 @@ static __global__ void gramschmidt_kernel3(int ni, int nj, DATA_TYPE *a, DATA_TY
 			r[k*NJ + j] += q[i*NJ + k] * a[i*NJ + j];
 		}
 		
+		DATA_TYPE nrm = 0.0;
 		for (i = 0; i < _PB_NI; i++)
 		{
 			a[i*NJ + j] -= q[i*NJ + k] * r[k*NJ + j];
+			nrm += a[i*NJ + j] * a[i*NJ + j];
+		}
+		if (j == k + 1)
+		{
+			r[j*NJ + j] = sqrt(nrm);
 		}
 	}
 }
@@ -190,13 +197,16 @@ void gramschmidtCuda(int ni, int nj, DATA_TYPE POLYBENCH_2D(A,NI,NJ,ni,nj), DATA
 	/* Start timer. */
   	polybench_start_instruments;
 	int k;
+	if (0 < _PB_NJ)
+	{
+		gramschmidt_kernel1<<<gridKernel1,block>>>(ni, nj, A_gpu, R_gpu, Q_gpu, 0);
+		cudaThreadSynchronize();
+	}
 	for (k = 0; k < _PB_NJ; k++)
 	{
-		gramschmidt_kernel1<<<gridKernel1,block>>>(ni, nj, A_gpu, R_gpu, Q_gpu, k);
-		cudaThreadSynchronize();
 		gramschmidt_kernel2<<<gridKernel2,block>>>(ni, nj, A_gpu, R_gpu, Q_gpu, k);
 		cudaThreadSynchronize();
-		gramschmidt_kernel3<<<gridKernel3,block>>>(ni, nj, A_gpu, R_gpu, Q_gpu, k);
+		gramschmidt_kernel31<<<gridKernel3,block>>>(ni, nj, A_gpu, R_gpu, Q_gpu, k);
 		cudaThreadSynchronize();
 	}
 	printf("GPU Time in seconds:\n");

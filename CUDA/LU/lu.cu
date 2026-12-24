@@ -95,8 +95,13 @@ void GPU_argv_init()
 }
 
 
-static __global__ void lu_kernel1(int n, DATA_TYPE *A, int k)
+// kernel1 of every step k in one launch, run after the loop. Row k = blockIdx.y; the first test is step k's own grid size.
+static __global__ void lu_kernel1_all(int n, DATA_TYPE *A)
 {
+	int k = blockIdx.y * blockDim.y + threadIdx.y;
+	if (blockIdx.x >= (unsigned int)(ceil((float)(N - (k + 1)) / ((float)blockDim.x))))
+		return;
+
 	int j = blockIdx.x * blockDim.x + threadIdx.x;
 	
 	if ((j > k) && (j < _PB_N))
@@ -106,14 +111,15 @@ static __global__ void lu_kernel1(int n, DATA_TYPE *A, int k)
 }
 
 
-static __global__ void lu_kernel2(int n, DATA_TYPE *A, int k)
+// FUSED: kernel1 + kernel2. The quotient is recomputed here, row k itself is not written in this launch.
+static __global__ void lu_kernel12(int n, DATA_TYPE *A, int k)
 {
 	int j = blockIdx.x * blockDim.x + threadIdx.x;
 	int i = blockIdx.y * blockDim.y + threadIdx.y;
 	
 	if ((i > k) && (j > k) && (i < _PB_N) && (j < _PB_N))
 	{
-		A[i*N + j] = A[i*N + j] - A[i*N + k] * A[k*N + j];
+		A[i*N + j] = A[i*N + j] - A[i*N + k] * (A[k*N + j] / A[k*N + k]);
 	}
 }
 
@@ -135,15 +141,15 @@ void luCuda(int n, DATA_TYPE POLYBENCH_2D(A,N,N,n,n), DATA_TYPE POLYBENCH_2D(A_o
 
 	for (int k = 0; k < N; k++)
 	{
-		grid1.x = (unsigned int)(ceil((float)(N - (k + 1)) / ((float)block1.x)));
-		lu_kernel1<<<grid1, block1>>>(n, AGpu, k);
-		cudaThreadSynchronize();
-
 		grid2.x = (unsigned int)(ceil((float)(N - (k + 1)) / ((float)block2.x)));
 		grid2.y = (unsigned int)(ceil((float)(N - (k + 1)) / ((float)block2.y)));
-		lu_kernel2<<<grid2, block2>>>(n, AGpu, k);
+		lu_kernel12<<<grid2, block2>>>(n, AGpu, k);
 		cudaThreadSynchronize();
 	}
+	grid1.x = (unsigned int)(ceil((float)(N - 1) / ((float)block1.x)));
+	grid1.y = N;
+	lu_kernel1_all<<<grid1, block1>>>(n, AGpu);
+	cudaThreadSynchronize();
 	
 	/* Stop and print timer. */
 	printf("GPU Time in seconds:\n");
