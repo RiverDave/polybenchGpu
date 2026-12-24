@@ -111,8 +111,9 @@ void GPU_argv_init()
 }
 
 
-static __global__ void convolution3D_kernel(int ni, int nj, int nk, DATA_TYPE* A, DATA_TYPE* B, int i)
+static __global__ void convolution3D_kernel(int ni, int nj, int nk, DATA_TYPE* A, DATA_TYPE* B)
 {
+	int i = blockIdx.z * blockDim.z + threadIdx.z + 1;	// was: one launch per i
 	int k = blockIdx.x * blockDim.x + threadIdx.x;
 	int j = blockIdx.y * blockDim.y + threadIdx.y;
 
@@ -153,10 +154,10 @@ void convolution3DCuda(int ni, int nj, int nk, DATA_TYPE POLYBENCH_3D(A, NI, NJ,
 	/* Start timer. */
   	polybench_start_instruments;
 
-	int i;
-	for (i = 1; i < _PB_NI - 1; ++i) // 0
+	if (_PB_NI - 1 > 1)
 	{
-		convolution3D_kernel<<< grid, block >>>(ni, nj, nk, A_gpu, B_gpu, i);
+		grid.z = _PB_NI - 2;
+		convolution3D_kernel<<< grid, block >>>(ni, nj, nk, A_gpu, B_gpu);
 	}
 
 	cudaThreadSynchronize();
