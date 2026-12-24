@@ -125,7 +125,20 @@ void GPU_argv_init()
 }
 
 
-static __global__ void syr2k_kernel(int ni, int nj, DATA_TYPE alpha, DATA_TYPE beta, DATA_TYPE *a, DATA_TYPE *b, DATA_TYPE *c)
+// Added: copy src (NI x NJ, row by row) into dst with rows and columns swapped.
+static __global__ void transpose_kernel(DATA_TYPE *src, DATA_TYPE *dst)
+{
+	int i = blockIdx.x * blockDim.x + threadIdx.x;
+	int j = blockIdx.y * blockDim.y + threadIdx.y;
+
+	if ((i < NI) && (j < NJ))
+	{
+		dst[j * NI + i] = src[i * NJ + j];
+	}
+}
+
+
+static __global__ void syr2k_kernel(int ni, int nj, DATA_TYPE alpha, DATA_TYPE beta, DATA_TYPE *at, DATA_TYPE *bt, DATA_TYPE *c)
 {
 	int j = blockIdx.x * blockDim.x + threadIdx.x;
 	int i = blockIdx.y * blockDim.y + threadIdx.y;
@@ -137,7 +150,7 @@ static __global__ void syr2k_kernel(int ni, int nj, DATA_TYPE alpha, DATA_TYPE b
 		int k;
 		for(k = 0; k < NJ; k++)
 		{
-			c[i * NI + j] += alpha * a[i * NJ + k] * b[j * NJ + k] + alpha * b[i * NJ + k] * a[j * NJ + k];
+			c[i * NI + j] += alpha * at[k * NI + i] * bt[k * NI + j] + alpha * bt[k * NI + i] * at[k * NI + j];
 		}
 	}
 }
@@ -149,21 +162,28 @@ void syr2kCuda(int ni, int nj, DATA_TYPE alpha, DATA_TYPE beta, DATA_TYPE POLYBE
 	DATA_TYPE *A_gpu;
 	DATA_TYPE *B_gpu;
 	DATA_TYPE *C_gpu;
+	DATA_TYPE *At_gpu;
+	DATA_TYPE *Bt_gpu;
 
 	cudaMalloc((void **)&A_gpu, sizeof(DATA_TYPE) * NI * NJ);
 	cudaMalloc((void **)&B_gpu, sizeof(DATA_TYPE) * NI * NJ);
 	cudaMalloc((void **)&C_gpu, sizeof(DATA_TYPE) * NI * NI);
+	cudaMalloc((void **)&At_gpu, sizeof(DATA_TYPE) * NJ * NI);
+	cudaMalloc((void **)&Bt_gpu, sizeof(DATA_TYPE) * NJ * NI);
 	cudaMemcpy(A_gpu, A, sizeof(DATA_TYPE) * NI * NJ, cudaMemcpyHostToDevice);
 	cudaMemcpy(B_gpu, B, sizeof(DATA_TYPE) * NI * NJ, cudaMemcpyHostToDevice);
 	cudaMemcpy(C_gpu, C, sizeof(DATA_TYPE) * NI * NI, cudaMemcpyHostToDevice);
 	
 	dim3 block(DIM_THREAD_BLOCK_X, DIM_THREAD_BLOCK_Y);
 	dim3 grid((size_t)ceil( ((float)NI) / ((float)DIM_THREAD_BLOCK_X) ), (size_t)(ceil( ((float)NI) / ((float)DIM_THREAD_BLOCK_Y) )));
+	dim3 gridT((size_t)ceil( ((float)NI) / ((float)DIM_THREAD_BLOCK_X) ), (size_t)(ceil( ((float)NJ) / ((float)DIM_THREAD_BLOCK_Y) )));
 	
 	/* Start timer. */
   	polybench_start_instruments;
 
-	syr2k_kernel<<<grid,block>>>(ni, nj, alpha, beta, A_gpu, B_gpu, C_gpu);
+	transpose_kernel<<<gridT,block>>>(A_gpu, At_gpu);
+	transpose_kernel<<<gridT,block>>>(B_gpu, Bt_gpu);
+	syr2k_kernel<<<grid,block>>>(ni, nj, alpha, beta, At_gpu, Bt_gpu, C_gpu);
 	cudaThreadSynchronize();
 
 	/* Stop and print timer. */
@@ -176,6 +196,8 @@ void syr2kCuda(int ni, int nj, DATA_TYPE alpha, DATA_TYPE beta, DATA_TYPE POLYBE
 	cudaFree(A_gpu);
 	cudaFree(B_gpu);
 	cudaFree(C_gpu);
+	cudaFree(At_gpu);
+	cudaFree(Bt_gpu);
 }
 
 

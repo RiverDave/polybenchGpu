@@ -118,7 +118,20 @@ void GPU_argv_init()
 }
 
 
-static __global__ void syrk_kernel(int ni, int nj, DATA_TYPE alpha, DATA_TYPE beta, DATA_TYPE *a, DATA_TYPE *c)
+// Added: copy src (NI x NJ, row by row) into dst with rows and columns swapped.
+static __global__ void transpose_kernel(DATA_TYPE *src, DATA_TYPE *dst)
+{
+	int i = blockIdx.x * blockDim.x + threadIdx.x;
+	int j = blockIdx.y * blockDim.y + threadIdx.y;
+
+	if ((i < NI) && (j < NJ))
+	{
+		dst[j * NI + i] = src[i * NJ + j];
+	}
+}
+
+
+static __global__ void syrk_kernel(int ni, int nj, DATA_TYPE alpha, DATA_TYPE beta, DATA_TYPE *at, DATA_TYPE *c)
 {
 	/*  C := alpha*A*A' + beta*C */
 	int j = blockIdx.x * blockDim.x + threadIdx.x;
@@ -130,7 +143,7 @@ static __global__ void syrk_kernel(int ni, int nj, DATA_TYPE alpha, DATA_TYPE be
 		int k;		
 		for(k=0; k < _PB_NJ; k++)
 		{
-			c[i * NI + j] += alpha * a[i * NJ + k] * a[j * NJ + k];
+			c[i * NI + j] += alpha * at[k * NI + i] * at[k * NI + j];
 		}
 	}
 }
@@ -141,19 +154,23 @@ void syrkCuda(int ni, int nj, DATA_TYPE alpha, DATA_TYPE beta, DATA_TYPE POLYBEN
 {
 	DATA_TYPE* A_gpu;
 	DATA_TYPE* C_gpu;
+	DATA_TYPE* At_gpu;
 
 	cudaMalloc((void **)&A_gpu, sizeof(DATA_TYPE) * NI * NJ);
 	cudaMalloc((void **)&C_gpu, sizeof(DATA_TYPE) * NI * NI);
+	cudaMalloc((void **)&At_gpu, sizeof(DATA_TYPE) * NJ * NI);
 	cudaMemcpy(A_gpu, A, sizeof(DATA_TYPE) * NI * NJ, cudaMemcpyHostToDevice);
 	cudaMemcpy(C_gpu, C, sizeof(DATA_TYPE) * NI * NI, cudaMemcpyHostToDevice);
 	
 	dim3 block(DIM_THREAD_BLOCK_X, DIM_THREAD_BLOCK_Y);
 	dim3 grid((size_t)(ceil(((float)NI) / ((float)DIM_THREAD_BLOCK_X))), (size_t)ceil(((float)NI) / ((float)DIM_THREAD_BLOCK_Y)));
+	dim3 gridT((size_t)ceil( ((float)NI) / ((float)DIM_THREAD_BLOCK_X) ), (size_t)(ceil( ((float)NJ) / ((float)DIM_THREAD_BLOCK_Y) )));
 
 	/* Start timer. */
   	polybench_start_instruments;
 
-	syrk_kernel<<<grid,block>>>(ni, nj, alpha, beta, A_gpu,C_gpu);
+	transpose_kernel<<<gridT,block>>>(A_gpu, At_gpu);
+	syrk_kernel<<<grid,block>>>(ni, nj, alpha, beta, At_gpu,C_gpu);
 	cudaThreadSynchronize();
 
 	/* Stop and print timer. */
@@ -165,6 +182,7 @@ void syrkCuda(int ni, int nj, DATA_TYPE alpha, DATA_TYPE beta, DATA_TYPE POLYBEN
 
 	cudaFree(A_gpu);
 	cudaFree(C_gpu);
+	cudaFree(At_gpu);
 }
 
 
