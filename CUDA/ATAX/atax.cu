@@ -154,15 +154,17 @@ void ataxGpu(int nx, int ny, DATA_TYPE POLYBENCH_2D(A, NX, NY,nx,ny), DATA_TYPE 
 	cudaMemcpy(tmp_gpu, tmp, sizeof(DATA_TYPE) * NX, cudaMemcpyHostToDevice);
 	
 	dim3 block(DIM_THREAD_BLOCK_X, DIM_THREAD_BLOCK_Y);
+	/* Kernels read only threadIdx.x/blockIdx.x: threads differing in threadIdx.y are copies. Keep one. */
+	dim3 oneCopy(block.x, 1);
 	dim3 grid1((size_t)(ceil( ((float)NX) / ((float)block.x) )), 1);
 	dim3 grid2((size_t)(ceil( ((float)NY) / ((float)block.x) )), 1);
 
 	/* Start timer. */
   	polybench_start_instruments;
 
-	atax_kernel1<<< grid1, block >>>(nx, ny, A_gpu,x_gpu,tmp_gpu);
+	atax_kernel1<<< grid1, oneCopy >>>(nx, ny, A_gpu,x_gpu,tmp_gpu);
 	cudaThreadSynchronize();
-	atax_kernel2<<< grid2, block >>>(nx, ny, A_gpu,y_gpu,tmp_gpu);
+	atax_kernel2<<< grid2, oneCopy >>>(nx, ny, A_gpu,y_gpu,tmp_gpu);
 	cudaThreadSynchronize();
 	
 	/* Stop and print timer. */
