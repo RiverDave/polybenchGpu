@@ -159,11 +159,14 @@ void syr2kCuda(int ni, int nj, DATA_TYPE alpha, DATA_TYPE beta, DATA_TYPE POLYBE
 	
 	dim3 block(DIM_THREAD_BLOCK_X, DIM_THREAD_BLOCK_Y);
 	dim3 grid((size_t)ceil( ((float)NI) / ((float)DIM_THREAD_BLOCK_X) ), (size_t)(ceil( ((float)NI) / ((float)DIM_THREAD_BLOCK_Y) )));
+	/* Only the global index is used: 8 columns x 4 rows per warp instead of 32 x 1; same index set exactly. */
+	dim3 tile(8, 8);
+	dim3 tileGrid(grid.x * (block.x / tile.x), grid.y);
 	
 	/* Start timer. */
   	polybench_start_instruments;
 
-	syr2k_kernel<<<grid,block>>>(ni, nj, alpha, beta, A_gpu, B_gpu, C_gpu);
+	syr2k_kernel<<<tileGrid,tile>>>(ni, nj, alpha, beta, A_gpu, B_gpu, C_gpu);
 	cudaThreadSynchronize();
 
 	/* Stop and print timer. */
