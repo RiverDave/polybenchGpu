@@ -143,17 +143,6 @@ static __global__ void doitgen_kernel1(DATA_TYPE *sum, DATA_TYPE *A, DATA_TYPE *
 	}
 }
 
-static __global__ void doitgen_kernel2(DATA_TYPE *sum, DATA_TYPE *A, DATA_TYPE *C4, int r)
-{
-	int p = blockIdx.x * blockDim.x + threadIdx.x;
-	int q = blockIdx.y * blockDim.y + threadIdx.y;
-
-	if ((p < NP) && (q < NQ))
-	{
-		A[r * (NQ * NP) + q * NP + p] = sum[r * (NQ * NP) + q * NP + p];
-	}
-}
-
 void doitgenCuda(DATA_TYPE* A, DATA_TYPE* C4, DATA_TYPE* sum, DATA_TYPE* sum_outputFromGpu)
 {
 	double t_start, t_end;
@@ -177,8 +166,6 @@ void doitgenCuda(DATA_TYPE* A, DATA_TYPE* C4, DATA_TYPE* sum, DATA_TYPE* sum_out
 	for (int r = 0; r < NR; r++)
 	{
 		doitgen_kernel1 <<<grid, block>>> (sumGpu, AGpu, C4Gpu, r);
-		cudaThreadSynchronize();
-		doitgen_kernel2 <<<grid, block>>> (sumGpu, AGpu, C4Gpu, r);
 		cudaThreadSynchronize();
 	}
 
