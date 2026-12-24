@@ -103,31 +103,35 @@ void GPU_argv_init()
 }
 
 
-static __global__ void mvt_kernel1(int n, DATA_TYPE *a, DATA_TYPE *x1, DATA_TYPE *y_1)
+// FUSED side by side: the first `split` blocks run kernel1, the rest run kernel2. No block mixes the two.
+static __global__ void mvt_kernel12(int n, DATA_TYPE *a, DATA_TYPE *x1, DATA_TYPE *y_1, DATA_TYPE *x2, DATA_TYPE *y_2, unsigned int split)
 {
-	int i = blockIdx.x * blockDim.x + threadIdx.x;
-
-	if (i < _PB_N)
+	if (blockIdx.x < split)
 	{
-		int j;
-		for(j=0; j < _PB_N; j++)
+		int i = blockIdx.x * blockDim.x + threadIdx.x;
+
+		if (i < _PB_N)
 		{
-			x1[i] += a[i * N + j] * y_1[j];
+			int j;
+#pragma unroll 16	// ptxas unrolls the separate kernels to 16 by itself, but not the merged one
+			for(j=0; j < _PB_N; j++)
+			{
+				x1[i] += a[i * N + j] * y_1[j];
+			}
 		}
 	}
-}
-
-
-static __global__ void mvt_kernel2(int n, DATA_TYPE *a, DATA_TYPE *x2, DATA_TYPE *y_2)
-{
-	int i = blockIdx.x * blockDim.x + threadIdx.x;
-
-	if (i < _PB_N)
+	else
 	{
-		int j;
-		for(j=0; j < _PB_N; j++)
+		int i = (blockIdx.x - split) * blockDim.x + threadIdx.x;
+
+		if (i < _PB_N)
 		{
-			x2[i] += a[j * N + i] * y_2[j];	
+			int j;
+#pragma unroll 16	// ptxas unrolls the separate kernels to 16 by itself, but not the merged one
+			for(j=0; j < _PB_N; j++)
+			{
+				x2[i] += a[j * N + i] * y_2[j];	
+			}
 		}
 	}
 }
@@ -158,8 +162,8 @@ void mvtCuda(int n, DATA_TYPE POLYBENCH_2D(a, N, N, n, n), DATA_TYPE POLYBENCH_1
 	/* Start timer. */
   	polybench_start_instruments;
 	
-	mvt_kernel1<<<grid,block>>>(n, a_gpu,x1_gpu,y_1_gpu);
-	mvt_kernel2<<<grid,block>>>(n, a_gpu,x2_gpu,y_2_gpu);
+	dim3 gridBoth(2 * grid.x, 1);
+	mvt_kernel12<<<gridBoth,block>>>(n, a_gpu,x1_gpu,y_1_gpu,x2_gpu,y_2_gpu,grid.x);
 	cudaThreadSynchronize();
 
 	/* Stop and print timer. */

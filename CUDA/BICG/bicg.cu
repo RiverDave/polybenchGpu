@@ -91,37 +91,39 @@ void GPU_argv_init()
 }
 
 
-//Distributed (split) from initial loop and permuted into reverse order to allow parallelism...
-static __global__ void bicg_kernel1(int nx, int ny, DATA_TYPE *A, DATA_TYPE *r, DATA_TYPE *s)
+// FUSED side by side: the first `split` blocks run kernel1, the rest run kernel2. No block mixes the two.
+static __global__ void bicg_kernel12(int nx, int ny, DATA_TYPE *A, DATA_TYPE *r, DATA_TYPE *s, DATA_TYPE *p, DATA_TYPE *q, unsigned int split)
 {
-	int j = blockIdx.x * blockDim.x + threadIdx.x;
-	
-	if (j < _PB_NY)
+	if (blockIdx.x < split)
 	{
-		s[j] = 0.0f;
+		int j = blockIdx.x * blockDim.x + threadIdx.x;
 
-		int i;
-		for(i = 0; i < _PB_NX; i++)
+		if (j < _PB_NY)
 		{
-			s[j] += r[i] * A[i * NY + j];
+			s[j] = 0.0f;
+
+			int i;
+#pragma unroll 16	// ptxas unrolls the separate kernels to 16 by itself, but not the merged one
+			for(i = 0; i < _PB_NX; i++)
+			{
+				s[j] += r[i] * A[i * NY + j];
+			}
 		}
-	}	
-}
-
-
-//Distributed (split) from initial loop to allow parallelism
-static __global__ void bicg_kernel2(int nx, int ny, DATA_TYPE *A, DATA_TYPE *p, DATA_TYPE *q)
-{
-	int i = blockIdx.x * blockDim.x + threadIdx.x;
-	
-	if (i < _PB_NX)
+	}
+	else
 	{
-		q[i] = 0.0f;
+		int i = (blockIdx.x - split) * blockDim.x + threadIdx.x;
 
-		int j;
-		for(j=0; j < _PB_NY; j++)
+		if (i < _PB_NX)
 		{
-			q[i] += A[i * NY + j] * p[j];
+			q[i] = 0.0f;
+
+			int j;
+#pragma unroll 16	// ptxas unrolls the separate kernels to 16 by itself, but not the merged one
+			for(j=0; j < _PB_NY; j++)
+			{
+				q[i] += A[i * NY + j] * p[j];
+			}
 		}
 	}
 }
@@ -201,9 +203,8 @@ void bicgCuda(int nx, int ny, DATA_TYPE POLYBENCH_2D(A,NX,NY,nx,ny), DATA_TYPE P
 	/* Start timer. */
   	polybench_start_instruments;
 
-	bicg_kernel1<<< grid1, block >>>(nx, ny, A_gpu, r_gpu, s_gpu);
-	cudaThreadSynchronize();
-	bicg_kernel2<<< grid2, block >>>(nx, ny, A_gpu, p_gpu, q_gpu);
+	dim3 gridBoth(grid1.x + grid2.x, 1);
+	bicg_kernel12<<< gridBoth, block >>>(nx, ny, A_gpu, r_gpu, s_gpu, p_gpu, q_gpu, grid1.x);
 	cudaThreadSynchronize();
 
 	/* Stop and print timer. */
