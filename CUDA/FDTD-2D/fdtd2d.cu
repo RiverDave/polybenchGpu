@@ -166,6 +166,32 @@ static __global__ void fdtd_step3_kernel(int nx, int ny, DATA_TYPE *ex, DATA_TYP
 }
 
 
+// FUSED: step1 + step2 + step3 of one time step. Reads only ex/ey/hz, writes only exo/eyo/hzo (every element).
+// The neighbours' ex(i,j+1) and ey(i+1,j) are recomputed from the old fields instead of waiting for the other thread.
+static __global__ void fdtd_step123_kernel(int nx, int ny, DATA_TYPE* _fict_, DATA_TYPE *ex, DATA_TYPE *ey, DATA_TYPE *hz, DATA_TYPE *exo, DATA_TYPE *eyo, DATA_TYPE *hzo, int t)
+{
+	int j = blockIdx.x * blockDim.x + threadIdx.x;
+	int i = blockIdx.y * blockDim.y + threadIdx.y;
+
+	if ((i < _PB_NX) && (j < _PB_NY))
+	{
+		DATA_TYPE h = hz[i * NY + j];
+		DATA_TYPE ey0 = (i == 0) ? _fict_[t] : ey[i * NY + j] - 0.5f*(h - hz[(i-1) * NY + j]);
+		DATA_TYPE ex0 = (j > 0) ? ex[i * NY + j] - 0.5f*(h - hz[i * NY + (j-1)]) : ex[i * NY + j];
+
+		if ((i < (_PB_NX-1)) && (j < (_PB_NY-1)))
+		{
+			DATA_TYPE ex1 = ex[i * NY + (j+1)] - 0.5f*(hz[i * NY + (j+1)] - h);
+			DATA_TYPE ey1 = ey[(i+1) * NY + j] - 0.5f*(hz[(i+1) * NY + j] - h);
+			h = h - 0.7f*(ex1 - ex0 + ey1 - ey0);
+		}
+		exo[i * NY + j] = ex0;
+		eyo[i * NY + j] = ey0;
+		hzo[i * NY + j] = h;
+	}
+}
+
+
 void fdtdCuda(int tmax, int nx, int ny, DATA_TYPE POLYBENCH_1D(_fict_, TMAX, TMAX), DATA_TYPE POLYBENCH_2D(ex,NX,NY,nx,ny), 
 	DATA_TYPE POLYBENCH_2D(ey,NX,NY,nx,ny), DATA_TYPE POLYBENCH_2D(hz,NX,NY,nx,ny), DATA_TYPE POLYBENCH_2D(hz_outputFromGpu,NX,NY,nx,ny))
 {
@@ -178,6 +204,14 @@ void fdtdCuda(int tmax, int nx, int ny, DATA_TYPE POLYBENCH_1D(_fict_, TMAX, TMA
 	cudaMalloc((void **)&ex_gpu, sizeof(DATA_TYPE) * NX * NY);
 	cudaMalloc((void **)&ey_gpu, sizeof(DATA_TYPE) * NX * NY);
 	cudaMalloc((void **)&hz_gpu, sizeof(DATA_TYPE) * NX * NY);
+	// Second copy of the three fields. If the card has no room, the original loop below runs unchanged.
+	DATA_TYPE *ex2_gpu = NULL;
+	DATA_TYPE *ey2_gpu = NULL;
+	DATA_TYPE *hz2_gpu = NULL;
+	cudaError_t err1 = cudaMalloc((void **)&ex2_gpu, sizeof(DATA_TYPE) * NX * NY);
+	cudaError_t err2 = cudaMalloc((void **)&ey2_gpu, sizeof(DATA_TYPE) * NX * NY);
+	cudaError_t err3 = cudaMalloc((void **)&hz2_gpu, sizeof(DATA_TYPE) * NX * NY);
+	bool fuse = err1 == cudaSuccess && err2 == cudaSuccess && err3 == cudaSuccess;
 
 	cudaMemcpy(_fict_gpu, _fict_, sizeof(DATA_TYPE) * TMAX, cudaMemcpyHostToDevice);
 	cudaMemcpy(ex_gpu, ex, sizeof(DATA_TYPE) * NX * NY, cudaMemcpyHostToDevice);
@@ -190,7 +224,16 @@ void fdtdCuda(int tmax, int nx, int ny, DATA_TYPE POLYBENCH_1D(_fict_, TMAX, TMA
 	/* Start timer. */
   	polybench_start_instruments;
 
-	for(int t = 0; t < _PB_TMAX; t++)
+	int t = 0;
+	// Two time steps per iteration, so every launch keeps a fixed set of buffers and the result ends in ex/ey/hz_gpu.
+	for(; fuse && t + 2 <= _PB_TMAX; t += 2)
+	{
+		fdtd_step123_kernel<<<grid,block>>>(nx, ny, _fict_gpu, ex_gpu, ey_gpu, hz_gpu, ex2_gpu, ey2_gpu, hz2_gpu, t);
+		cudaThreadSynchronize();
+		fdtd_step123_kernel<<<grid,block>>>(nx, ny, _fict_gpu, ex2_gpu, ey2_gpu, hz2_gpu, ex_gpu, ey_gpu, hz_gpu, t + 1);
+		cudaThreadSynchronize();
+	}
+	for(; t < _PB_TMAX; t++)
 	{
 		fdtd_step1_kernel<<<grid,block>>>(nx, ny, _fict_gpu, ex_gpu, ey_gpu, hz_gpu, t);
 		cudaThreadSynchronize();
@@ -211,6 +254,9 @@ void fdtdCuda(int tmax, int nx, int ny, DATA_TYPE POLYBENCH_1D(_fict_, TMAX, TMA
 	cudaFree(ex_gpu);
 	cudaFree(ey_gpu);
 	cudaFree(hz_gpu);
+	cudaFree(ex2_gpu);
+	cudaFree(ey2_gpu);
+	cudaFree(hz2_gpu);
 }
 
 
