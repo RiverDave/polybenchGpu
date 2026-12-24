@@ -140,7 +140,8 @@ void GPU_argv_init()
 }
 
 
-static __global__ void adi_kernel1(int n, DATA_TYPE* A, DATA_TYPE* B, DATA_TYPE* X)
+// FUSED: kernel1 + kernel2 + kernel3. Thread i1 touches only row i1 of A, B and X.
+static __global__ void adi_rows(int n, DATA_TYPE* A, DATA_TYPE* B, DATA_TYPE* X)
 {
 	int i1 = blockIdx.x * blockDim.x + threadIdx.x;
 	
@@ -151,27 +152,9 @@ static __global__ void adi_kernel1(int n, DATA_TYPE* A, DATA_TYPE* B, DATA_TYPE*
 			X[i1*N + i2] = X[i1*N + i2] - X[i1*N + (i2-1)] * A[i1*N + i2] / B[i1*N + (i2-1)];
 			B[i1*N + i2] = B[i1*N + i2] - A[i1*N + i2] * A[i1*N + i2] / B[i1*N + (i2-1)];
 		}
-	}
-}
 
-
-static __global__ void adi_kernel2(int n, DATA_TYPE* A, DATA_TYPE* B, DATA_TYPE* X)
-{
-	int i1 = blockIdx.x * blockDim.x + threadIdx.x;
-	
-	if ((i1 < _PB_N))
-	{
 		X[i1*N + (N-1)] = X[i1*N + (N-1)] / B[i1*N + (N-1)];
-	}
-}
-	
 
-static __global__ void adi_kernel3(int n, DATA_TYPE* A, DATA_TYPE* B, DATA_TYPE* X)
-{
-	int i1 = blockIdx.x * blockDim.x + threadIdx.x;
-	
-	if (i1 < _PB_N)
-	{
 		for (int i2 = 0; i2 < _PB_N-2; i2++)
 		{
 			X[i1*N + (N-i2-2)] = (X[i1*N + (N-2-i2)] - X[i1*N + (N-2-i2-1)] * A[i1*N + (N-i2-3)]) / B[i1*N + (N-3-i2)];
@@ -180,36 +163,25 @@ static __global__ void adi_kernel3(int n, DATA_TYPE* A, DATA_TYPE* B, DATA_TYPE*
 }
 
 
-static __global__ void adi_kernel4(int n, DATA_TYPE* A, DATA_TYPE* B, DATA_TYPE* X, int i1)
+// FUSED: every launch of kernel4 + kernel5 + every launch of kernel6. Thread i2 touches only column i2 of A, B and X.
+static __global__ void adi_columns(int n, DATA_TYPE* A, DATA_TYPE* B, DATA_TYPE* X)
 {
 	int i2 = blockIdx.x * blockDim.x + threadIdx.x;
 	
 	if (i2 < _PB_N)
 	{
-		X[i1*N + i2] = X[i1*N + i2] - X[(i1-1)*N + i2] * A[i1*N + i2] / B[(i1-1)*N + i2];
-		B[i1*N + i2] = B[i1*N + i2] - A[i1*N + i2] * A[i1*N + i2] / B[(i1-1)*N + i2];
-	}
-}
+		for (int i1 = 1; i1 < _PB_N; i1++)
+		{
+			X[i1*N + i2] = X[i1*N + i2] - X[(i1-1)*N + i2] * A[i1*N + i2] / B[(i1-1)*N + i2];
+			B[i1*N + i2] = B[i1*N + i2] - A[i1*N + i2] * A[i1*N + i2] / B[(i1-1)*N + i2];
+		}
 
-
-static __global__ void adi_kernel5(int n, DATA_TYPE* A, DATA_TYPE* B, DATA_TYPE* X)
-{
-	int i2 = blockIdx.x * blockDim.x + threadIdx.x;
-	
-	if (i2 < _PB_N)
-	{
 		X[(N-1)*N + i2] = X[(N-1)*N + i2] / B[(N-1)*N + i2];
-	}
-}
 
-
-static __global__ void adi_kernel6(int n, DATA_TYPE* A, DATA_TYPE* B, DATA_TYPE* X, int i1)
-{
-	int i2 = blockIdx.x * blockDim.x + threadIdx.x;
-	
-	if (i2 < _PB_N)
-	{
-		X[(N-2-i1)*N + i2] = (X[(N-2-i1)*N + i2] - X[(N-i1-3)*N + i2] * A[(N-3-i1)*N + i2]) / B[(N-2-i1)*N + i2];
+		for (int i1 = 0; i1 < _PB_N-2; i1++)
+		{
+			X[(N-2-i1)*N + i2] = (X[(N-2-i1)*N + i2] - X[(N-i1-3)*N + i2] * A[(N-3-i1)*N + i2]) / B[(N-2-i1)*N + i2];
+		}
 	}
 }
 
@@ -237,28 +209,10 @@ void adiCuda(int tsteps, int n, DATA_TYPE POLYBENCH_2D(A,N,N,n,n), DATA_TYPE POL
 
 	for (int t = 0; t < _PB_TSTEPS; t++)
 	{
-		
-		adi_kernel1<<<grid1, block1>>>(n, A_gpu, B_gpu, X_gpu);
+		adi_rows<<<grid1, block1>>>(n, A_gpu, B_gpu, X_gpu);
 		cudaThreadSynchronize();
-		adi_kernel2<<<grid1, block1>>>(n, A_gpu, B_gpu, X_gpu);
+		adi_columns<<<grid1, block1>>>(n, A_gpu, B_gpu, X_gpu);
 		cudaThreadSynchronize();
-		adi_kernel3<<<grid1, block1>>>(n, A_gpu, B_gpu, X_gpu);
-		cudaThreadSynchronize();
-	
-		for (int i1 = 1; i1 < _PB_N; i1++)
-		{
-			adi_kernel4<<<grid1, block1>>>(n, A_gpu, B_gpu, X_gpu, i1);
-			cudaThreadSynchronize();
-		}
-
-		adi_kernel5<<<grid1, block1>>>(n, A_gpu, B_gpu, X_gpu);
-		cudaThreadSynchronize();
-		
-		for (int i1 = 0; i1 < _PB_N-2; i1++)
-		{
-			adi_kernel6<<<grid1, block1>>>(n, A_gpu, B_gpu, X_gpu, i1);
-			cudaThreadSynchronize();
-		}
 	}
 
 	/* Stop and print timer. */
