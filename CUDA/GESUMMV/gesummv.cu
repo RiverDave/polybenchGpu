@@ -143,12 +143,15 @@ void gesummvCuda(int n, DATA_TYPE alpha, DATA_TYPE beta, DATA_TYPE POLYBENCH_2D(
 
 	dim3 block(DIM_THREAD_BLOCK_X, DIM_THREAD_BLOCK_Y);
 	dim3 grid((unsigned int)ceil( ((float)N) / ((float)block.x) ), 1);
+	/* Kernels use only the global index: cut each block into one-warp blocks, same index set. */
+	dim3 warp(32, 1);
+	dim3 gridSplit(grid.x * (block.x / warp.x), 1);
 
 
 	/* Start timer. */
   	polybench_start_instruments;
 
-	gesummv_kernel<<< grid, block>>>(n, alpha, beta, A_gpu, B_gpu, tmp_gpu, x_gpu, y_gpu);
+	gesummv_kernel<<< gridSplit, warp>>>(n, alpha, beta, A_gpu, B_gpu, tmp_gpu, x_gpu, y_gpu);
 	cudaThreadSynchronize();
 
 	/* Stop and print timer. */

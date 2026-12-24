@@ -231,6 +231,9 @@ void adiCuda(int tsteps, int n, DATA_TYPE POLYBENCH_2D(A,N,N,n,n), DATA_TYPE POL
 	dim3 block1(DIM_THREAD_BLOCK_X, DIM_THREAD_BLOCK_Y, 1);
 	dim3 grid1(1, 1, 1);
 	grid1.x = (size_t)(ceil( ((float)N) / ((float)block1.x) ));
+	/* Kernels use only the global index: cut each block into one-warp blocks, same index set. */
+	dim3 warp(32, 1);
+	dim3 grid1Split(grid1.x * (block1.x / warp.x), 1);
 
 	/* Start timer. */
   	polybench_start_instruments;
@@ -238,11 +241,11 @@ void adiCuda(int tsteps, int n, DATA_TYPE POLYBENCH_2D(A,N,N,n,n), DATA_TYPE POL
 	for (int t = 0; t < _PB_TSTEPS; t++)
 	{
 		
-		adi_kernel1<<<grid1, block1>>>(n, A_gpu, B_gpu, X_gpu);
+		adi_kernel1<<<grid1Split, warp>>>(n, A_gpu, B_gpu, X_gpu);
 		cudaThreadSynchronize();
 		adi_kernel2<<<grid1, block1>>>(n, A_gpu, B_gpu, X_gpu);
 		cudaThreadSynchronize();
-		adi_kernel3<<<grid1, block1>>>(n, A_gpu, B_gpu, X_gpu);
+		adi_kernel3<<<grid1Split, warp>>>(n, A_gpu, B_gpu, X_gpu);
 		cudaThreadSynchronize();
 	
 		for (int i1 = 1; i1 < _PB_N; i1++)

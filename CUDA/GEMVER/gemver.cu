@@ -225,15 +225,19 @@ void gemverCuda(int n, DATA_TYPE alpha, DATA_TYPE beta,
 	
 	dim3 block3(DIM_THREAD_BLOCK_KERNEL_3_X, DIM_THREAD_BLOCK_KERNEL_3_Y);
 	dim3 grid3((size_t)(ceil((float)N) / ((float)DIM_THREAD_BLOCK_KERNEL_3_X)), 1);
+	/* Kernels use only the global index: cut each block into one-warp blocks, same index set. */
+	dim3 warp(32, 1);
+	dim3 grid2Split(grid2.x * (block2.x / warp.x), 1);
+	dim3 grid3Split(grid3.x * (block3.x / warp.x), 1);
 	
  	/* Start timer. */
   	polybench_start_instruments;
 
 	gemver_kernel1<<< grid1, block1 >>>(n, alpha, beta, A_gpu,v1_gpu,v2_gpu, u1_gpu, u2_gpu);
 	cudaThreadSynchronize();
-	gemver_kernel2<<< grid2, block2 >>>(n, alpha, beta, A_gpu,x_gpu,y_gpu, z_gpu);
+	gemver_kernel2<<< grid2Split, warp >>>(n, alpha, beta, A_gpu,x_gpu,y_gpu, z_gpu);
 	cudaThreadSynchronize();
-	gemver_kernel3<<< grid3, block3 >>>(n, alpha, beta, A_gpu,x_gpu,w_gpu);
+	gemver_kernel3<<< grid3Split, warp >>>(n, alpha, beta, A_gpu,x_gpu,w_gpu);
 	cudaThreadSynchronize();
 
 	/* Stop and print timer. */

@@ -197,13 +197,17 @@ void bicgCuda(int nx, int ny, DATA_TYPE POLYBENCH_2D(A,NX,NY,nx,ny), DATA_TYPE P
 	dim3 block(DIM_THREAD_BLOCK_X, DIM_THREAD_BLOCK_Y);
 	dim3 grid1((size_t)(ceil( ((float)NY) / ((float)block.x) )), 1);
 	dim3 grid2((size_t)(ceil( ((float)NX) / ((float)block.x) )), 1);
+	/* Kernels use only the global index: cut each block into one-warp blocks, same index set. */
+	dim3 warp(32, 1);
+	dim3 grid1Split(grid1.x * (block.x / warp.x), 1);
+	dim3 grid2Split(grid2.x * (block.x / warp.x), 1);
 
 	/* Start timer. */
   	polybench_start_instruments;
 
-	bicg_kernel1<<< grid1, block >>>(nx, ny, A_gpu, r_gpu, s_gpu);
+	bicg_kernel1<<< grid1Split, warp >>>(nx, ny, A_gpu, r_gpu, s_gpu);
 	cudaThreadSynchronize();
-	bicg_kernel2<<< grid2, block >>>(nx, ny, A_gpu, p_gpu, q_gpu);
+	bicg_kernel2<<< grid2Split, warp >>>(nx, ny, A_gpu, p_gpu, q_gpu);
 	cudaThreadSynchronize();
 
 	/* Stop and print timer. */
