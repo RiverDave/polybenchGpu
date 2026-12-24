@@ -126,8 +126,9 @@ void GPU_argv_init()
 }
 
 
-static __global__ void doitgen_kernel1(DATA_TYPE *sum, DATA_TYPE *A, DATA_TYPE *C4, int r)
+static __global__ void doitgen_kernel1(DATA_TYPE *sum, DATA_TYPE *A, DATA_TYPE *C4)
 {
+	int r = blockIdx.z * blockDim.z + threadIdx.z;	// was: one launch per r
 	int p = blockIdx.x * blockDim.x + threadIdx.x;
 	int q = blockIdx.y * blockDim.y + threadIdx.y;
 
@@ -140,17 +141,6 @@ static __global__ void doitgen_kernel1(DATA_TYPE *sum, DATA_TYPE *A, DATA_TYPE *
 		{
 			sum[r * (NQ * NP) + q * NP + p] = sum[r * (NQ * NP) + q * NP + p] + A[r * (NQ * NP) + q * NP + s] * C4[s * NP + p];
 		}
-	}
-}
-
-static __global__ void doitgen_kernel2(DATA_TYPE *sum, DATA_TYPE *A, DATA_TYPE *C4, int r)
-{
-	int p = blockIdx.x * blockDim.x + threadIdx.x;
-	int q = blockIdx.y * blockDim.y + threadIdx.y;
-
-	if ((p < NP) && (q < NQ))
-	{
-		A[r * (NQ * NP) + q * NP + p] = sum[r * (NQ * NP) + q * NP + p];
 	}
 }
 
@@ -174,13 +164,9 @@ void doitgenCuda(DATA_TYPE* A, DATA_TYPE* C4, DATA_TYPE* sum, DATA_TYPE* sum_out
 	dim3 grid((unsigned int)ceil( ((float)NP) / ((float)block.x) ), (unsigned int)ceil( ((float)NR) / ((float)block.y) ));
 	t_start = rtclock();
 	
-	for (int r = 0; r < NR; r++)
-	{
-		doitgen_kernel1 <<<grid, block>>> (sumGpu, AGpu, C4Gpu, r);
-		cudaThreadSynchronize();
-		doitgen_kernel2 <<<grid, block>>> (sumGpu, AGpu, C4Gpu, r);
-		cudaThreadSynchronize();
-	}
+	grid.z = NR;
+	doitgen_kernel1 <<<grid, block>>> (sumGpu, AGpu, C4Gpu);
+	cudaThreadSynchronize();
 
 	t_end = rtclock();
 	fprintf(stdout, "GPU Runtime: %0.6lfs\n", t_end - t_start);
