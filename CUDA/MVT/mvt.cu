@@ -153,13 +153,15 @@ void mvtCuda(int n, DATA_TYPE POLYBENCH_2D(a, N, N, n, n), DATA_TYPE POLYBENCH_1
 	cudaMemcpy(y_2_gpu, y_2, sizeof(DATA_TYPE) * N, cudaMemcpyHostToDevice);
 	
 	dim3 block(DIM_THREAD_BLOCK_X, DIM_THREAD_BLOCK_Y);
+	/* Kernels read only threadIdx.x/blockIdx.x: threads differing in threadIdx.y are copies. Keep one. */
+	dim3 oneCopy(block.x, 1);
 	dim3 grid((size_t)ceil((float)N/ ((float)DIM_THREAD_BLOCK_X)), 1);
 
 	/* Start timer. */
   	polybench_start_instruments;
 	
-	mvt_kernel1<<<grid,block>>>(n, a_gpu,x1_gpu,y_1_gpu);
-	mvt_kernel2<<<grid,block>>>(n, a_gpu,x2_gpu,y_2_gpu);
+	mvt_kernel1<<<grid,oneCopy>>>(n, a_gpu,x1_gpu,y_1_gpu);
+	mvt_kernel2<<<grid,oneCopy>>>(n, a_gpu,x2_gpu,y_2_gpu);
 	cudaThreadSynchronize();
 
 	/* Stop and print timer. */
