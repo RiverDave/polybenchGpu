@@ -80,6 +80,35 @@ static __global__ void runJacobiCUDA_kernel2(int n, DATA_TYPE* A, DATA_TYPE* B)
 }
 
 
+// Before the first step: B's edges take A's values (kernel1 will read them), the old ones go to E
+static __global__ void runJacobiCUDA_edges_in(int n, DATA_TYPE* A, DATA_TYPE* B, DATA_TYPE* E)
+{
+	int i = blockIdx.x * blockDim.x + threadIdx.x;
+	
+	if ((i < _PB_N) && !((i > 0) && (i < (_PB_N-1))))
+	{
+		E[i] = B[i];
+		B[i] = A[i];
+	}
+}
+
+
+// After the last step: both arrays get the newest interior, B gets its own edges back
+static __global__ void runJacobiCUDA_edges_out(int n, DATA_TYPE* cur, DATA_TYPE* old, DATA_TYPE* B, DATA_TYPE* E)
+{
+	int i = blockIdx.x * blockDim.x + threadIdx.x;
+	
+	if ((i > 0) && (i < (_PB_N-1)))
+	{
+		old[i] = cur[i];
+	}
+	else if (i < _PB_N)
+	{
+		B[i] = E[i];
+	}
+}
+
+
 void compareResults(int n, DATA_TYPE POLYBENCH_1D(a,N,n), DATA_TYPE POLYBENCH_1D(a_outputFromGpu,N,n), DATA_TYPE POLYBENCH_1D(b,N,n), DATA_TYPE POLYBENCH_1D(b_outputFromGpu,N,n))
 {
 	int i, fail;
@@ -126,12 +155,27 @@ void runJacobi1DCUDA(int tsteps, int n, DATA_TYPE POLYBENCH_1D(A,N,n), DATA_TYPE
 	/* Start timer. */
   	polybench_start_instruments;
 
-	for (int t = 0; t < _PB_TSTEPS ; t++)
+	if (_PB_TSTEPS > 0)
 	{
-		runJacobiCUDA_kernel1 <<< grid, block >>> (n, Agpu, Bgpu);
+		DATA_TYPE* Egpu;
+		cudaMalloc(&Egpu, N * sizeof(DATA_TYPE));
+		runJacobiCUDA_edges_in <<< grid, block >>> (n, Agpu, Bgpu, Egpu);
 		cudaThreadSynchronize();
-		runJacobiCUDA_kernel2 <<< grid, block>>> (n, Agpu, Bgpu);
+
+		DATA_TYPE* cur = Agpu;
+		DATA_TYPE* next = Bgpu;
+		for (int t = 0; t < _PB_TSTEPS ; t++)
+		{
+			runJacobiCUDA_kernel1 <<< grid, block >>> (n, cur, next);
+			cudaThreadSynchronize();
+			DATA_TYPE* tmp = cur;
+			cur = next;
+			next = tmp;
+		}
+
+		runJacobiCUDA_edges_out <<< grid, block >>> (n, cur, next, Bgpu, Egpu);
 		cudaThreadSynchronize();
+		cudaFree(Egpu);
 	}
 
 	/* Stop and print timer. */

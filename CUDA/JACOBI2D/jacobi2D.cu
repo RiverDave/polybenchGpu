@@ -95,6 +95,37 @@ static __global__ void runJacobiCUDA_kernel2(int n, DATA_TYPE* A, DATA_TYPE* B)
 }
 
 
+// Before the first step: B's edges take A's values (kernel1 will read them), the old ones go to E
+static __global__ void runJacobiCUDA_edges_in(int n, DATA_TYPE* A, DATA_TYPE* B, DATA_TYPE* E)
+{
+	int i = blockIdx.y * blockDim.y + threadIdx.y;
+	int j = blockIdx.x * blockDim.x + threadIdx.x;
+
+	if ((i < _PB_N) && (j < _PB_N) && !((i >= 1) && (i < (_PB_N-1)) && (j >= 1) && (j < (_PB_N-1))))
+	{
+		E[i*N + j] = B[i*N + j];
+		B[i*N + j] = A[i*N + j];
+	}
+}
+
+
+// After the last step: both arrays get the newest interior, B gets its own edges back
+static __global__ void runJacobiCUDA_edges_out(int n, DATA_TYPE* cur, DATA_TYPE* old, DATA_TYPE* B, DATA_TYPE* E)
+{
+	int i = blockIdx.y * blockDim.y + threadIdx.y;
+	int j = blockIdx.x * blockDim.x + threadIdx.x;
+
+	if ((i >= 1) && (i < (_PB_N-1)) && (j >= 1) && (j < (_PB_N-1)))
+	{
+		old[i*N + j] = cur[i*N + j];
+	}
+	else if ((i < _PB_N) && (j < _PB_N))
+	{
+		B[i*N + j] = E[i*N + j];
+	}
+}
+
+
 void compareResults(int n, DATA_TYPE POLYBENCH_2D(a,N,N,n,n), DATA_TYPE POLYBENCH_2D(a_outputFromGpu,N,N,n,n), DATA_TYPE POLYBENCH_2D(b,N,N,n,n), DATA_TYPE POLYBENCH_2D(b_outputFromGpu,N,N,n,n))
 {
 	int i, j, fail;
@@ -144,12 +175,27 @@ void runJacobi2DCUDA(int tsteps, int n, DATA_TYPE POLYBENCH_2D(A,N,N,n,n), DATA_
 	/* Start timer. */
   	polybench_start_instruments;
 
-	for (int t = 0; t < _PB_TSTEPS; t++)
+	if (_PB_TSTEPS > 0)
 	{
-		runJacobiCUDA_kernel1<<<grid,block>>>(n, Agpu, Bgpu);
+		DATA_TYPE* Egpu;
+		cudaMalloc(&Egpu, N * N * sizeof(DATA_TYPE));
+		runJacobiCUDA_edges_in <<< grid, block >>> (n, Agpu, Bgpu, Egpu);
 		cudaThreadSynchronize();
-		runJacobiCUDA_kernel2<<<grid,block>>>(n, Agpu, Bgpu);
+
+		DATA_TYPE* cur = Agpu;
+		DATA_TYPE* next = Bgpu;
+		for (int t = 0; t < _PB_TSTEPS ; t++)
+		{
+			runJacobiCUDA_kernel1 <<< grid, block >>> (n, cur, next);
+			cudaThreadSynchronize();
+			DATA_TYPE* tmp = cur;
+			cur = next;
+			next = tmp;
+		}
+
+		runJacobiCUDA_edges_out <<< grid, block >>> (n, cur, next, Bgpu, Egpu);
 		cudaThreadSynchronize();
+		cudaFree(Egpu);
 	}
 
 	/* Stop and print timer. */
